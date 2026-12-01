@@ -102,6 +102,9 @@ const schema = {
   /* Magnific One, the only image model. Unset = image generation is not configured. */
   MAGNIFIC_API_KEY: str({ default: undefined }),
   MAGNIFIC_TIMEOUT_MS: int(1)({ default: 180_000 }),
+  /* confirmed image generations in a rolling 24 h window; 0 blocks generation entirely */
+  IMAGE_GENERATIONS_PER_DAY: nonNegativeInt({ default: 50 }),
+  IMAGE_GENERATIONS_PER_USER_PER_DAY: nonNegativeInt({ default: 10 }),
   /* Operator-only, pinned to the verified EU router. Never a user fetch target. */
   REQUESTY_CHAT_URL: str({
     choices: ['https://router.eu.requesty.ai/v1/chat/completions'],

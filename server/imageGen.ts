@@ -4,7 +4,7 @@ import { getImagePref } from './imagePrefs.ts'
 import { IMAGE_MODELS } from '../shared/modelMenu.ts'
 import type { ImageModelOption } from '../shared/modelMenu.ts'
 import { generateWithMagnific, MagnificError } from './prowin/magnific.ts'
-import { buildMagnificPrompt, sanitizeImagePrompt } from './prowin/imagePrompt.ts'
+import { buildMagnificPrompt, sanitizeImagePrompt, type PiiContext } from './prowin/imagePrompt.ts'
 
 /** Image generation uses only operator-configured server credentials.
  * Per-user image preferences select an available model, never a private key.
@@ -24,6 +24,8 @@ export interface ImageRequest {
   aspect?: ImageAspect
   /** kept for compatibility; ignored — the Magnific configuration is fixed */
   quality?: ImageQuality
+  /** canvas texts and people names to filter out, on top of the always-on regex filter */
+  piiContext?: PiiContext
 }
 
 export interface GeneratedImage {
@@ -101,7 +103,7 @@ export async function generateImage(payerId: string | undefined, req: ImageReque
   if (!prompt) throw new Error('prompt must be a non-empty string')
   if (prompt.length > MAX_PROMPT_CHARS) throw new Error(`prompt is too long (max ${MAX_PROMPT_CHARS} characters)`)
   /* regex-level PII removal, brand line and suffix always apply, with or without canvas context */
-  const sent = buildMagnificPrompt(sanitizeImagePrompt(prompt))
+  const sent = buildMagnificPrompt(sanitizeImagePrompt(prompt, req.piiContext))
   /* the registry has one entry; the pick only matters once there are more */
   await chosenImageModel(payerId)
   try {

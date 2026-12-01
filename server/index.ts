@@ -3,6 +3,8 @@ import { migrateFrameBrands } from './prowin/migrateFrameBrands.ts'
 import { canvasCapabilities, CreatorPermissionError, withUserPermissions } from './prowin/permissions.ts'
 import { TemplateMetaError } from './prowin/templateMeta.ts'
 import { creatorRouter, permissionIdentity } from './prowin/accounts.ts'
+import { createImageRequestRouter } from './prowin/imageRequestRoutes.ts'
+import { recoverInterruptedImageRequests, wireImageRequests } from './prowin/imageRequests.ts'
 import { env } from './env.ts'
 import { canvasPages, samePages } from '../shared/pages.ts'
 import { FIRST_CANVAS_PATH } from '../shared/firstCanvas.ts'
@@ -98,6 +100,7 @@ await workspaces.hydrateWorkspaces() // before the first request: canAccessCanva
 await webhooks.hydrateWebhooks()
 billing.reportBillingConfig()
 actions.hydrateLogs(data)
+await recoverInterruptedImageRequests() // running -> failed, never resent
 seed()
 
 /* Never-attempted queued cards get their first pickup after boot. Hydration
@@ -247,6 +250,7 @@ setInterval(() => {
 }, 5000)
 
 actions.wire(broadcast, agentTouch)
+wireImageRequests(broadcast)
 /* after the room has been told: email for the people who were not in it */
 onCanvasEvent(commentNotifications.onCanvasEvent)
 onCanvasEvent(webhooks.onCanvasEvent)
@@ -665,6 +669,7 @@ function requireFrame(req: express.Request, res: express.Response, frameId: stri
   return frame
 }
 
+app.use(createImageRequestRouter({ requireCanvas }))
 app.use('/api/local-agent', localAgentRouter)
 app.use('/api/notifications', notificationsRouter)
 app.use('/api/webhooks', webhooksRouter)

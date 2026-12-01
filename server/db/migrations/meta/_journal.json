@@ -295,6 +295,13 @@
       "when": 1793717081361,
       "tag": "0042_frame_safe_zones",
       "breakpoints": true
+    },
+    {
+      "idx": 43,
+      "version": "7",
+      "when": 1796156039252,
+      "tag": "0043_image_requests",
+      "breakpoints": true
     }
   ]
 }

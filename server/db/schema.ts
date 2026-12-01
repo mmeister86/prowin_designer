@@ -598,3 +598,26 @@ export const imagePrefs = pgTable('image_prefs', {
   model: text('model').notNull(),
   updatedAt: bigint('updated_at', { mode: 'number' }).notNull(),
 })
+
+/** Paid image generations awaiting a human click (docs/superpowers/specs/2026-12-01-m5-magnific-bilder-design.md § 4).
+ *  `prompt` is the filtered prompt as it will be sent; `error` is a fixed German text, never provider text. */
+export const imageRequests = pgTable(
+  'image_requests',
+  {
+    id: text('id').primaryKey(),
+    canvasId: text('canvas_id').notNull(),
+    ownerId: text('owner_id'),
+    requestedBy: text('requested_by').notNull(),
+    prompt: text('prompt').notNull(),
+    aspect: text('aspect').notNull(),
+    status: text('status').notNull().default('pending'),
+    error: text('error'),
+    assetId: text('asset_id'),
+    assetExt: text('asset_ext'),
+    confirmedBy: text('confirmed_by'),
+    confirmedAt: bigint('confirmed_at', { mode: 'number' }),
+    createdAt: bigint('created_at', { mode: 'number' }).notNull(),
+    updatedAt: bigint('updated_at', { mode: 'number' }).notNull(),
+  },
+  (t) => [index('image_requests_canvas_idx').on(t.canvasId), index('image_requests_confirmed_idx').on(t.confirmedAt)],
+)
