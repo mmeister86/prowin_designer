@@ -26,10 +26,10 @@ describe('server/env.ts', () => {
   it('treats a blank value as unset and applies the default', () => {
     stubEnv('MCP_UPLOADS_PER_MIN', '')
     stubEnv('SMTP_SECURE', '   ')
-    stubEnv('OPENAI_API_KEY', '')
+    stubEnv('MAGNIFIC_API_KEY', '')
     expect(env.MCP_UPLOADS_PER_MIN).toBe(15)
     expect(env.SMTP_SECURE).toBe(false)
-    expect(env.OPENAI_API_KEY).toBeUndefined()
+    expect(env.MAGNIFIC_API_KEY).toBeUndefined()
   })
 
   it('refuses a bad value at parse time and names the variable', () => {

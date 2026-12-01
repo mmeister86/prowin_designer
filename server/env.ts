@@ -118,13 +118,7 @@ const schema = {
   DOOP_DISTILL_MODEL: str({ default: 'policy/prowin-text-gen' }),
   OPENAI_RESPONSES_URL: str({ default: 'https://api.openai.com/v1/responses' }),
   /* ------------------------------------------------ image generation */
-  OPENAI_API_KEY: str({ default: undefined }),
-  GEMINI_API_KEY: str({ default: undefined }),
-  ARK_API_KEY: str({ default: undefined }),
-  ARK_IMAGES_URL: str({ default: 'https://ark.ap-southeast.bytepluses.com/api/v3/images/generations' }),
-  GEMINI_MODELS_URL: str({ default: 'https://generativelanguage.googleapis.com/v1beta/models' }),
-  DOOP_IMAGE_MODEL: str({ default: 'gpt-image-2' }),
-  DOOP_IMAGE_ROUTER_MODEL: str({ default: 'gpt-5.6-terra' }),
+  DOOP_IMAGE_MODEL: str({ default: 'magnific-one' }),
 
   /* ------------------------------------------------------ integrations */
   META_APP_ID: str({ default: undefined }),
