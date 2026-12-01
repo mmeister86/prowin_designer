@@ -632,8 +632,9 @@ async function runAgent(canvasId: string, agentName: string, stalled: Set<string
           canvasId,
           prompt: kickoff,
           system: [systemFor(role), ...guidelinesBlock.map((b) => b.text)].join('\n\n'),
-          // Image generation uses a separate paid model account; the local CLI
-          // connection must never imply that the user's subscription covers it.
+          // generate_image only files a confirmation-gated request for the server-side Magnific
+          // pipeline; the local agent runs on the user's own Claude account and stays out of that
+          // paid, human-confirmed path.
           tools: TOOLS.filter((tool) => tool.name !== 'generate_image'),
           maxTurns,
           isCanceled: canceled,
@@ -1018,12 +1019,12 @@ const ALL_TOOLS: Anthropic.Tool[] = [
         aspect: {
           type: 'string',
           enum: [...imageGen.IMAGE_ASPECTS],
-          description: 'square 1024×1024 (default), landscape 1536×1024, portrait 1024×1536 — match the slot',
+          description: 'square (1:1), landscape (3:2), portrait (2:3) — match the slot',
         },
         quality: {
           type: 'string',
           enum: [...imageGen.IMAGE_QUALITIES],
-          description: 'low is fast and cheap; default medium',
+          description: 'Ignored: image quality is fixed.',
         },
       },
       required: ['prompt'],

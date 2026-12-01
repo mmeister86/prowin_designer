@@ -17,15 +17,23 @@ const state = vi.hoisted(() => ({
   generate: vi.fn(),
   createAsset: vi.fn(),
   workspaceMembers: [] as string[],
+  enabled: true,
 }))
 vi.mock('../server/db/index.ts', () => ({
   get db() {
     return state.db
   },
 }))
-vi.mock('../server/imageGen.ts', () => ({ generateImage: state.generate }))
+vi.mock('../server/imageGen.ts', () => ({
+  generateImage: state.generate,
+  serverImageGenEnabled: () => state.enabled,
+}))
 vi.mock('../server/assets.ts', () => ({ createAsset: state.createAsset, extractAssetIds: () => [] }))
-vi.mock('../server/workspaces.ts', () => ({ workspaceMemberIds: () => state.workspaceMembers }))
+vi.mock('../server/workspaces.ts', () => ({
+  workspaceMemberIds: () => state.workspaceMembers,
+  isWorkspaceMember: () => false,
+  hasRole: () => false,
+}))
 
 const requests = await import('../server/prowin/imageRequests.ts')
 const routes = await import('../server/prowin/imageRequestRoutes.ts')
@@ -69,6 +77,7 @@ beforeEach(async () => {
   state.createAsset.mockResolvedValue({ id: 'asset1', mime: 'image/webp', ext: 'webp', size: 3 })
   state.generate.mockResolvedValue({ buf: Buffer.from('x'), mime: 'image/webp', width: 1, height: 1 })
   state.workspaceMembers = []
+  state.enabled = true
   sent.length = 0
   requests.wireImageRequests((_canvasId, msg) => void sent.push(msg))
   requests._internal.reset()
@@ -83,7 +92,10 @@ beforeEach(async () => {
     } as unknown as Canvas,
   ])
 })
-afterEach(() => unstubAllEnvs())
+afterEach(() => {
+  unstubAllEnvs()
+  vi.restoreAllMocks()
+})
 
 const create = (over: Partial<Parameters<typeof requests.createImageRequest>[0]> = {}) =>
   requests.createImageRequest({
@@ -132,6 +144,45 @@ describe('createImageRequest', () => {
 })
 
 describe('confirmImageRequest', () => {
+  it('rolls back to the previous status when the confirmation insert fails', async () => {
+    const r = await create()
+    const real = db.transaction.bind(db) as (cb: (tx: unknown) => Promise<unknown>) => Promise<unknown>
+    vi.spyOn(db, 'transaction').mockImplementationOnce(((cb: (tx: unknown) => Promise<unknown>) =>
+      real((tx) =>
+        cb(
+          new Proxy(tx as object, {
+            get: (t, p, rcv) =>
+              p === 'insert'
+                ? () => {
+                    throw new Error('boom')
+                  }
+                : Reflect.get(t, p, rcv),
+          }),
+        ),
+      )) as never)
+    await expect(requests.confirmImageRequest(CANVAS, r.id, user)).rejects.toMatchObject({ status: 503 })
+    await requests._internal.settled()
+    expect((await row(r.id)).status).toBe('pending')
+    expect(await db.select().from(schema.imageRequestConfirmations)).toHaveLength(0)
+    expect(state.generate).not.toHaveBeenCalled()
+    /* still confirmable afterwards */
+    await requests.confirmImageRequest(CANVAS, r.id, user)
+    await requests._internal.settled()
+    expect((await row(r.id)).status).toBe('completed')
+  })
+
+  it('rejects with 409 when the server has no image key: no status change, no quota, no confirmation', async () => {
+    state.enabled = false
+    const r = await create()
+    await expect(requests.confirmImageRequest(CANVAS, r.id, user)).rejects.toMatchObject({
+      status: 409,
+      message: 'Die Bildgenerierung ist auf diesem Server nicht eingerichtet. Bitte die Administration informieren.',
+    })
+    expect((await row(r.id)).status).toBe('pending')
+    expect(await db.select().from(schema.imageRequestConfirmations)).toHaveLength(0)
+    expect(state.generate).not.toHaveBeenCalled()
+  })
+
   it('starts exactly one run for parallel confirms', async () => {
     const r = await create()
     const results = await Promise.allSettled([
@@ -336,7 +387,8 @@ describe('HTTP routes', () => {
   beforeAll(async () => {
     const app = express()
     app.use((req, _res, next) => {
-      req.user = { id: 'u-owner', name: 'Olga Ownerin', email: 'o@x.de' }
+      const who = (req.get('x-test-user') ?? 'u-owner') as string
+      req.user = { id: who, name: who, email: `${who}@x.de` }
       next()
     })
     app.use(
@@ -373,6 +425,28 @@ describe('HTTP routes', () => {
     const res = await post(`/api/canvases/${CANVAS}/image-requests/${r.id}/confirm`, browser)
     expect(res.status).toBe(202)
     expect((await res.json()).status).toBe('running')
+    await requests._internal.settled()
+    expect(state.generate).toHaveBeenCalledTimes(1)
+  })
+
+  it('lets a member confirm (202) but not a link-edit visitor (403, no run)', async () => {
+    store.getCanvas(CANVAS)!.linkAccess = 'edit'
+    const r = await create()
+    const visitor = await post(`/api/canvases/${CANVAS}/image-requests/${r.id}/confirm`, {
+      ...browser,
+      'x-test-user': 'u-visitor',
+    })
+    expect(visitor.status).toBe(403)
+    expect((await visitor.json()).error).toBe(
+      'Nur Mitglieder dieser Arbeitsfläche können kostenpflichtige Bilder freigeben.',
+    )
+    expect(state.generate).not.toHaveBeenCalled()
+    expect((await row(r.id)).status).toBe('pending')
+    const member = await post(`/api/canvases/${CANVAS}/image-requests/${r.id}/confirm`, {
+      ...browser,
+      'x-test-user': 'u-member',
+    })
+    expect(member.status).toBe(202)
     await requests._internal.settled()
     expect(state.generate).toHaveBeenCalledTimes(1)
   })

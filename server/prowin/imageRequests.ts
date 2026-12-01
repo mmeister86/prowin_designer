@@ -6,7 +6,7 @@ import * as authSchema from '../db/auth-schema.ts'
 import { env } from '../env.ts'
 import { store } from '../store.ts'
 import { createAsset } from '../assets.ts'
-import { generateImage, type ImageAspect } from '../imageGen.ts'
+import { generateImage, serverImageGenEnabled, type ImageAspect } from '../imageGen.ts'
 import { capture } from '../analytics.ts'
 import { workspaceMemberIds } from '../workspaces.ts'
 import { MagnificError, type MagnificErrorCode } from './magnific.ts'
@@ -36,7 +36,7 @@ const ERROR_TEXT: Record<MagnificErrorCode, string> = {
 
 export class ImageRequestError extends Error {
   constructor(
-    readonly status: 400 | 403 | 404 | 409 | 422 | 429,
+    readonly status: 400 | 403 | 404 | 409 | 422 | 429 | 503,
     message: string,
   ) {
     super(message)
@@ -175,6 +175,12 @@ export async function confirmImageRequest(
   requestId: string,
   user: { id: string; name: string },
 ): Promise<ImageRequest> {
+  /* nothing is spent on a server without a key: reject before any quota is counted */
+  if (!serverImageGenEnabled())
+    throw new ImageRequestError(
+      409,
+      'Die Bildgenerierung ist auf diesem Server nicht eingerichtet. Bitte die Administration informieren.',
+    )
   const started = await serial(async () => {
     const found = await findRequest(canvasId, requestId)
     if (found.status !== 'pending' && found.status !== 'failed')
@@ -197,16 +203,27 @@ export async function confirmImageRequest(
       .where(and(gt(imageRequestConfirmations.confirmedAt, since), eq(imageRequestConfirmations.userId, user.id)))
     if ((mine?.n ?? 0) >= env.IMAGE_GENERATIONS_PER_USER_PER_DAY)
       throw new ImageRequestError(429, 'Dein Tageslimit für Bildgenerierungen ist erreicht.')
-    /* conditional: only one caller can move pending/failed to running */
-    const [row] = await db
-      .update(imageRequests)
-      .set({ status: 'running', error: null, confirmedBy: user.id, confirmedAt: now, updatedAt: now })
-      .where(and(eq(imageRequests.id, requestId), inArray(imageRequests.status, ['pending', 'failed'])))
-      .returning()
+    /* one transaction: a failed confirmation insert must not leave the request stuck in running */
+    let row: Row | undefined
+    try {
+      row = await db.transaction(async (tx) => {
+        /* conditional: only one caller can move pending/failed to running */
+        const [updated] = await tx
+          .update(imageRequests)
+          .set({ status: 'running', error: null, confirmedBy: user.id, confirmedAt: now, updatedAt: now })
+          .where(and(eq(imageRequests.id, requestId), inArray(imageRequests.status, ['pending', 'failed'])))
+          .returning()
+        if (updated)
+          await tx
+            .insert(imageRequestConfirmations)
+            .values({ id: randomUUID(), requestId, userId: user.id, confirmedAt: now })
+        return updated
+      })
+    } catch (err) {
+      console.error('[image-requests] confirm failed', err instanceof Error ? err.name : 'error')
+      throw new ImageRequestError(503, 'Die Freigabe konnte nicht gespeichert werden. Bitte erneut versuchen.')
+    }
     if (!row) throw new ImageRequestError(409, 'Diese Bildanfrage kann nicht mehr freigegeben werden.')
-    await db
-      .insert(imageRequestConfirmations)
-      .values({ id: randomUUID(), requestId, userId: user.id, confirmedAt: now })
     hits.push(now)
     minuteHits.set(user.id, hits)
     return row

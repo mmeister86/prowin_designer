@@ -140,7 +140,8 @@ export async function getAsset(id: string): Promise<{ meta: AssetMeta; buf: Buff
 
 /** Fetch a remote image through the SSRF guard, validating every redirect
  *  hop, with a hard size cap enforced while streaming. */
-export async function fetchRemote(rawUrl: string): Promise<Buffer> {
+export async function fetchRemote(rawUrl: string, maxBytes: number = MAX_ASSET_BYTES): Promise<Buffer> {
+  const limitText = `${Math.round(maxBytes / 1024 / 1024)} MB`
   const { fetchPinnedPublicUrl, parsePublicHttpUrl } = await import('./publicUrl.ts')
   let url = parsePublicHttpUrl(rawUrl)
   for (let hop = 0; hop < 4; hop++) {
@@ -156,8 +157,8 @@ export async function fetchRemote(rawUrl: string): Promise<Buffer> {
       continue
     }
     if (!res.ok) throw new Error(`fetch failed: HTTP ${res.status}`)
-    if (Number(res.headers.get('content-length') || 0) > MAX_ASSET_BYTES)
-      throw new Error('Die Datei überschreitet die Grenze von 5 MB.')
+    if (Number(res.headers.get('content-length') || 0) > maxBytes)
+      throw new Error(`Die Datei überschreitet die Grenze von ${limitText}.`)
     if (!res.body) throw new Error('empty response')
     const chunks: Uint8Array[] = []
     let total = 0
@@ -166,9 +167,9 @@ export async function fetchRemote(rawUrl: string): Promise<Buffer> {
       const { done, value } = await reader.read()
       if (done) break
       total += value.byteLength
-      if (total > MAX_ASSET_BYTES) {
+      if (total > maxBytes) {
         await reader.cancel()
-        throw new Error('Die Datei überschreitet die Grenze von 5 MB.')
+        throw new Error(`Die Datei überschreitet die Grenze von ${limitText}.`)
       }
       chunks.push(value)
     }

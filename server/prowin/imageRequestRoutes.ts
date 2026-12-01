@@ -1,5 +1,6 @@
 import express from 'express'
 import { env } from '../env.ts'
+import { hasDurableCanvasAccess } from '../access.ts'
 import type { Canvas } from '../../shared/types.ts'
 import {
   ImageRequestError,
@@ -83,8 +84,14 @@ export function createImageRequestRouter({ requireCanvas }: ImageRequestRouterDe
     '/api/canvases/:id/image-requests/:rid/confirm',
     browserSessionOnly,
     handle(async (req, res) => {
-      if (!requireCanvas(req, res, req.params.id!)) return
+      const canvas = requireCanvas(req, res, req.params.id!)
+      if (!canvas) return
       const { id, name } = req.user!
+      /* paid generation needs durable access (owner, members, workspace), not just a share link */
+      if (!hasDurableCanvasAccess(id, canvas))
+        return void res
+          .status(403)
+          .json({ error: 'Nur Mitglieder dieser Arbeitsfläche können kostenpflichtige Bilder freigeben.' })
       res.status(202).json(await confirmImageRequest(req.params.id!, req.params.rid!, { id, name }))
     }),
   )

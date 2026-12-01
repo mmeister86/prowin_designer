@@ -162,9 +162,12 @@ function httpError(status: number, submitted: boolean): MagnificError {
   return new MagnificError('failed', submitted)
 }
 
+export const MAGNIFIC_RESULT_MAX_BYTES = 25 * 1024 * 1024
+
 async function defaultDownload(url: string): Promise<Buffer> {
   const { fetchRemote } = await import('../assets.ts')
-  return fetchRemote(url)
+  /* a billed image must not be lost to the 5 MB asset cap: it is re-encoded to WebP before createAsset */
+  return fetchRemote(url, MAGNIFIC_RESULT_MAX_BYTES)
 }
 
 export async function generateWithMagnific(
