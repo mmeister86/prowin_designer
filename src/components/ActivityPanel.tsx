@@ -17,7 +17,7 @@ import {
   PanelTabsRoot,
 } from './ui/panel'
 import { Button } from './ui/button'
-import { BookOpenIcon, CheckIcon, ChevronDownIcon, CommentIcon, PulseIcon, SparkIcon } from './ui/icons'
+import { BookOpenIcon, CheckIcon, ChevronDownIcon, CommentIcon, ImageIcon, PulseIcon, SparkIcon } from './ui/icons'
 import { DotMatrix } from './ui/dot-matrix'
 import { Dot } from './ui/dot'
 import { isResidentLimit } from './TeamAllowance'
@@ -25,6 +25,8 @@ import { CommentsPanel } from './CommentsPanel'
 import { PromptBar } from './PromptBar'
 import { taskFrameId } from '../lib/taskFrame'
 import { useOpenThreadCount } from '../lib/comments'
+import { ImageRequestsPanel } from '../prowin/ImageRequestsPanel'
+import { useOpenImageRequestCount } from '../prowin/imageRequests'
 
 const emptyNote = 'px-4 py-6 text-center text-[12px] text-ink-faint'
 
@@ -67,6 +69,7 @@ export function ActivityPanel({
   const setTab = useStore((s) => s.setPanelTab)
   const [, tick] = useState(0)
   const openThreads = useOpenThreadCount()
+  const openImages = useOpenImageRequestCount()
   const working = useStore((s) => s.tasks.filter((t) => t.agentName && !t.endedAt && !t.failedAt).length)
 
   /* refresh relative timestamps and running durations */
@@ -118,6 +121,20 @@ export function ActivityPanel({
               Aktivität
             </PanelIconTab>
             <PanelIconTab
+              value="images"
+              icon={<ImageIcon />}
+              title={openImages ? `Bildanfragen · ${openImages.toLocaleString('de-DE')} offen` : 'Bildanfragen'}
+              badge={
+                openImages > 0 && (
+                  <span className="absolute -top-1 -right-1 grid h-[14px] min-w-[14px] place-items-center rounded-lg bg-brand px-[3px] font-mono text-[8px] font-medium text-white">
+                    {openImages > 99 ? '99+' : openImages}
+                  </span>
+                )
+              }
+            >
+              Bildanfragen
+            </PanelIconTab>
+            <PanelIconTab
               value="memory"
               icon={<BookOpenIcon />}
               title="Designwissen – Referenzen, Regeln und Entscheidungen für alle Agenten dieser Arbeitsfläche"
@@ -140,6 +157,9 @@ export function ActivityPanel({
         </PanelTabPanel>
         <PanelTabPanel value="activity" className={tabEnter}>
           <ActivityList />
+        </PanelTabPanel>
+        <PanelTabPanel value="images" className={tabEnter}>
+          <ImageRequestsPanel canvasId={canvasId} />
         </PanelTabPanel>
         <PanelTabPanel value="memory" className={tabEnter}>
           <MemoryPanel />

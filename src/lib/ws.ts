@@ -2,6 +2,7 @@ import type { ClientMessage, ServerMessage } from '../../shared/types'
 import { isPeerViewport } from '../../shared/viewport'
 import { getIdentity } from './identity'
 import { useStore } from './store'
+import { applyImageRequestEvent } from '../prowin/imageRequests'
 
 let socket: WebSocket | null = null
 let currentCanvasId: string | null = null
@@ -172,6 +173,9 @@ function handle(msg: ServerMessage) {
     case 'canvas:deleted':
       /* the room only receives this for the canvas it's viewing */
       location.href = '/'
+      break
+    case 'image_request':
+      applyImageRequestEvent(msg.request)
       break
     case 'activity':
       s.pushActivity(msg.item)

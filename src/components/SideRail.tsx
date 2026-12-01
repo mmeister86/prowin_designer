@@ -5,8 +5,9 @@ import { navigate } from '../App'
 import { cn } from '@/lib/utils'
 import { Button } from './ui/button'
 import { Tooltip } from './ui/tooltip'
-import { BookOpenIcon, CommentIcon, GearIcon, HelpIcon, PulseIcon, SlidersIcon, SparkIcon } from './ui/icons'
+import { BookOpenIcon, CommentIcon, GearIcon, HelpIcon, ImageIcon, PulseIcon, SlidersIcon, SparkIcon } from './ui/icons'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from './ui/dropdown-menu'
+import { useImageRequestSync, useOpenImageRequestCount } from '../prowin/imageRequests'
 import { PresenceFace } from './PeerAvatars'
 
 const islandBtn = 'relative size-7 rounded-[8px] text-ink-soft hover:bg-paper-deep hover:text-ink disabled:opacity-35'
@@ -113,6 +114,8 @@ export function PanelTabButtons({
   const working = useStore((s) => s.tasks.filter((t) => t.agentName && !t.endedAt && !t.failedAt).length)
   const proposalPending = useStore((s) => s.proposals.some((p) => p.status === 'pending'))
   const openThreads = useOpenThreadCount()
+  useImageRequestSync(useStore((s) => s.canvas?.id))
+  const openImages = useOpenImageRequestCount()
   return (
     <>
       <IslandControl
@@ -134,6 +137,14 @@ export function PanelTabButtons({
       >
         <CommentIcon className="size-3.5" />
         {openThreads > 0 && <IslandDot className="bg-brand" />}
+      </IslandControl>
+      <IslandControl
+        side={tooltipSide}
+        label={openImages ? `Bildanfragen · ${openImages.toLocaleString('de-DE')} offen` : 'Bildanfragen'}
+        onClick={() => onOpen('images')}
+      >
+        <ImageIcon className="size-3.5" />
+        {openImages > 0 && <IslandDot className="bg-brand" />}
       </IslandControl>
       <IslandControl side={tooltipSide} label="Aktivität" onClick={() => onOpen('activity')}>
         <PulseIcon className="size-3.5" />
