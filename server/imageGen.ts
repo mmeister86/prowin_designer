@@ -4,6 +4,7 @@ import { getImagePref } from './imagePrefs.ts'
 import { IMAGE_MODELS } from '../shared/modelMenu.ts'
 import type { ImageModelOption } from '../shared/modelMenu.ts'
 import { generateWithMagnific, MagnificError } from './prowin/magnific.ts'
+import { buildMagnificPrompt, sanitizeImagePrompt } from './prowin/imagePrompt.ts'
 
 /** Image generation uses only operator-configured server credentials.
  * Per-user image preferences select an available model, never a private key.
@@ -91,6 +92,7 @@ async function finish(png: Buffer, billedTo: string): Promise<GeneratedImage> {
   }
 }
 
+/* sanity bound on the raw input; the Magnific limit (2000) is enforced by buildMagnificPrompt */
 const MAX_PROMPT_CHARS = 4000
 
 /** Generate one image for a payer. Throws with a message the agent can act on. */
@@ -98,10 +100,12 @@ export async function generateImage(payerId: string | undefined, req: ImageReque
   const prompt = req.prompt.trim()
   if (!prompt) throw new Error('prompt must be a non-empty string')
   if (prompt.length > MAX_PROMPT_CHARS) throw new Error(`prompt is too long (max ${MAX_PROMPT_CHARS} characters)`)
+  /* regex-level PII removal, brand line and suffix always apply, with or without canvas context */
+  const sent = buildMagnificPrompt(sanitizeImagePrompt(prompt))
   /* the registry has one entry; the pick only matters once there are more */
   await chosenImageModel(payerId)
   try {
-    const png = await generateWithMagnific(prompt, req.aspect ?? 'square')
+    const png = await generateWithMagnific(sent, req.aspect ?? 'square')
     return await finish(png, 'server')
   } catch (err) {
     if (err instanceof MagnificError && err.code === 'auth') {

@@ -36,6 +36,7 @@ import { getImagePref } from '../server/imagePrefs.ts'
 import { _internal, generateImage, imageModelAvailability, serverImageGenEnabled } from '../server/imageGen.ts'
 import { createAsset } from '../server/assets.ts'
 import { MagnificError } from '../server/prowin/magnific.ts'
+import { BRAND_IMAGERY, IMAGE_PROMPT_SUFFIX } from '../server/prowin/imagePrompt.ts'
 import { IMAGE_MODELS } from '../shared/modelMenu.ts'
 
 const mockedGetImagePref = vi.mocked(getImagePref)
@@ -106,7 +107,26 @@ describe('generateImage', () => {
     expect(image.preview.mime).toBe('image/jpeg')
     const post = fetcher.mock.calls.find(([, init]) => init?.method === 'POST')!
     expect(String(post[0])).toContain('magnific')
-    expect(String(post[1]!.body)).toContain('a red circle')
+    const sent = (JSON.parse(String(post[1]!.body)) as { prompt: string }).prompt
+    expect(sent).toContain('a red circle')
+    expect(sent).toContain(BRAND_IMAGERY)
+    expect(sent.endsWith(IMAGE_PROMPT_SUFFIX)).toBe(true)
+  })
+
+  it('never lets a phone number or e-mail reach the transport', async () => {
+    stubEnv('MAGNIFIC_API_KEY', 'mk-test')
+    const fetcher = await stubMagnific()
+    await generateImage('u1', { prompt: 'Küche, Tel +49 170 1234567, a@b.de' })
+    const post = fetcher.mock.calls.find(([, init]) => init?.method === 'POST')!
+    const body = String(post[1]!.body)
+    expect(body).toContain('Küche')
+    expect(body).not.toMatch(/1234567|a@b\.de/)
+  })
+
+  it('rejects a prompt with no motif left before spending anything', async () => {
+    const fetchSpy = vi.spyOn(globalThis, 'fetch')
+    await expect(generateImage('u1', { prompt: '+49 170 1234567' })).rejects.toThrow(/kein Motiv/)
+    expect(fetchSpy).not.toHaveBeenCalled()
   })
 
   it('reports an unconfigured server without calling out', async () => {

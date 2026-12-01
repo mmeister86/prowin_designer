@@ -13,18 +13,18 @@ const PLACEHOLDER: Record<PiiKind, string> = {
   phone: '[Telefon entfernt]',
 }
 
-const EMAIL = /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g
-const IBAN = /\b[A-Z]{2}\d{2}(?: ?[A-Z0-9]{2,4}){2,9}\b/g
-const PHONE = /(?<![\w+])(?:\+|00)?\d[\d \t/-]{5,}\d(?!\w)/g
+export const EMAIL = /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g
+export const IBAN = /\b[A-Z]{2}\d{2}(?: ?[A-Z0-9]{2,4}){2,9}\b/g
+export const PHONE = /(?<![\w+])(?:\+|00)?\d[\d \t/-]{5,}\d(?!\w)/g
 const TOKEN = /\[\[PII-\d+\]\]/g
 
 /* The patterns are broad; these guards keep design text such as "Artikel
    123456" or "DE89" fragments from being treated as PII. */
-function isPhone(match: string): boolean {
+export function isPhone(match: string): boolean {
   return match.replace(/\D/g, '').length >= 6 && /^(\+|00|0)/.test(match)
 }
 
-function isIban(match: string): boolean {
+export function isIban(match: string): boolean {
   const compact = match.replace(/ /g, '').length
   return compact >= 15 && compact <= 34
 }

@@ -152,3 +152,54 @@ export function diffTemplateMeta(
   for (const field of nextFields) invalid.push(...validateTemplateField(field))
   return { changed, duplicates: findDuplicateTemplateIds(nextFields), invalid }
 }
+
+const VOID_TAGS = new Set(['area', 'base', 'br', 'col', 'embed', 'hr', 'img', 'input', 'link', 'meta', 'source', 'wbr'])
+
+function decodeEntities(text: string): string {
+  return text
+    .replace(/&nbsp;/gi, ' ')
+    .replace(/&lt;/gi, '<')
+    .replace(/&gt;/gi, '>')
+    .replace(/&quot;/gi, '"')
+    .replace(/&#39;|&apos;/gi, "'")
+    .replace(/&amp;/gi, '&')
+}
+
+/**
+ * Visible text of every element whose data-od-role is one of `roles`, in document order.
+ * Built on collectFrameTags: the element's end is found by balancing same-named tags after
+ * the opening tag; nested markup is stripped and entities decoded. Empty texts are skipped.
+ */
+export function extractRoleTexts(html: string, roles: readonly TemplateRole[]): string[] {
+  const texts: string[] = []
+  for (const tag of collectFrameTags(html)) {
+    const role = (tag.attrs.get('data-od-role') ?? '').trim()
+    if (!(roles as readonly string[]).includes(role)) continue
+    let end = html.length
+    if (!VOID_TAGS.has(tag.name)) {
+      const re = new RegExp(`<(/?)${tag.name}(?=[\\s/>])[^>]*>`, 'gi')
+      re.lastIndex = tag.end
+      let depth = 1
+      for (let m = re.exec(html); m; m = re.exec(html)) {
+        depth += m[1] ? -1 : /\/>$/.test(m[0]) ? 0 : 1
+        if (depth === 0) {
+          end = m.index
+          break
+        }
+      }
+    } else end = tag.end
+    const text = decodeEntities(
+      html
+        .slice(tag.end, end)
+        .replace(/<(script|style)\b[\s\S]*?<\/\1\s*>/gi, ' ')
+        .replace(/<!--[\s\S]*?-->/g, ' ')
+        .replace(/<br\s*\/?>/gi, '\n')
+        .replace(/<[^>]*>/g, ' '),
+    )
+      .replace(/[ \t]+/g, ' ')
+      .replace(/ ?\n ?/g, '\n')
+      .trim()
+    if (text) texts.push(text)
+  }
+  return texts
+}
