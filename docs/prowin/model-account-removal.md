@@ -100,7 +100,8 @@ OpenAI-Serverbilder überschrieben hatte, übernimmt diese Wahl ausdrücklich in
 `DOOP_IMAGE_ROUTER_MODEL`.
 
 Requesty-Konfiguration, explizite Legacy-Serverprovider und operatorseitige
-Bildzugänge (`OPENAI_API_KEY`, `GEMINI_API_KEY`, `ARK_API_KEY`) bleiben erhalten.
+Bildzugänge (`OPENAI_API_KEY`, `GEMINI_API_KEY`, `ARK_API_KEY`) blieben zu diesem Stand erhalten
+(überholt durch M5: Serverbilder laufen nur noch über Magnific, siehe `m5-abnahme.md`).
 Diese Serverzugänge sind keine privaten Modellkonten. Der weitere Bildprovider-
 und Egress-Umbau folgt in den dafür vorgesehenen Tasks; optionale Features werden
 durch TASK-18 nicht wieder aktiviert.

@@ -22,8 +22,10 @@ AC4 (Stockfoto-Nutzung) bleibt eine separate Entscheidung und gehört nicht in d
 >
 > wir betreiben eine Design-Anwendung für Vertriebspartnerinnen (Self-Hosting in der EU) und möchten
 > Magnific One über die API einsetzen: ein Bild pro Anfrage, `mode: quality`, `quality: medium`,
-> `resolution: 1k`, ausgelöst erst nach ausdrücklicher Freigabe durch eine Person. Wir senden keine
-> personenbezogenen Daten im Prompt (technisch gefiltert). Vor dem produktiven Einsatz benötigen wir
+> `resolution: 1k`, ausgelöst erst nach ausdrücklicher Freigabe durch eine Person. Personenbezogene Daten
+> werden regelbasiert technisch gefiltert (Kontaktdaten, auf der Arbeitsfläche bekannte Namen, Daten,
+> erkennbare Adressen); Namen oder Adressen Dritter im Freitext werden möglicherweise nicht immer erkannt.
+> Bildeingaben senden wir nicht. Vor dem produktiven Einsatz benötigen wir
 > bitte schriftliche Angaben zu:
 >
 > 1. Credit-Preis pro Bild für genau diese Konfiguration (die öffentliche Preisliste nennt `medium`/`1k` nicht).
@@ -41,8 +43,9 @@ AC4 (Stockfoto-Nutzung) bleibt eine separate Entscheidung und gehört nicht in d
 >
 > We run a design application for sales partners (self-hosted in the EU) and plan to use Magnific One
 > through the API: one image per request with `mode: quality`, `quality: medium`, `resolution: 1k`,
-> triggered only after an explicit confirmation by a person. Prompts are technically filtered and
-> carry no personal data. Before production use we need written information on:
+> triggered only after an explicit confirmation by a person. Personal data in prompts is filtered by technical rules
+> (contact details, names known on the canvas, dates, recognisable addresses); free-text names or
+> addresses of third parties may not always be detected. We send no image inputs. Before production use we need written information on:
 >
 > 1. The credit price per image for exactly this configuration (the public price list does not list `medium`/`1k`).
 > 2. Usage rights for API outputs for API-only customers without a web-app subscription, including commercial use in customer material, and the concrete requirement to show "Powered by Magnific" (API Terms section 7.1) in an application that embeds images into designs.

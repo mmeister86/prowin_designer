@@ -20,7 +20,7 @@ einzeln bestätigt und können von ihm geändert werden. Volltext: `docs/superpo
 
 - **E-1 Feste Qualitätsstufe:** `mode: quality`, `quality: medium`, `resolution: 1k`, ein Bild pro Lauf; `aspect_ratio` aus dem OpenAPI-Enum (`1:1`, `3:2`, `2:3`); das Tool-Argument `quality` wird ignoriert.
 - **E-2 Bildanfrage:** `generate_image` legt nur eine Anfrage `pending` an und gibt eine stabile URL `/ir/<id>` zurück; Platzhalter bis zur Freigabe, danach das Asset.
-- **E-3 Freigabe:** jede angemeldete Person mit Schreibzugriff, nur über die Browser-Session (Cookie, Origin-Prüfung); kein Bearer-/MCP-/Agent-Weg, kein Freigabe-Tool.
+- **E-3 Freigabe:** jede angemeldete Person mit dauerhaftem Zugriff (Eigentümer, Mitglieder, Workspace-Mitglieder; nicht Besucher mit reinem Link-Edit-Zugriff; Verwerfen genügt Schreibzugriff), nur über die Browser-Session (Cookie, Origin-Prüfung); kein Bearer-/MCP-/Agent-Weg, kein Freigabe-Tool.
 - **E-4 Kostenkontrolle ohne Creditpreis:** zählbasiert, `IMAGE_GENERATIONS_PER_DAY` (50) und `IMAGE_GENERATIONS_PER_USER_PER_DAY` (10), rollierend 24 h ab Freigabe; `MCP_GENERATIONS_PER_MIN` für Anlegen und Freigeben; höchstens 20 offene Anfragen je Arbeitsfläche; `0` sperrt.
 - **E-5 Keine Doppelabrechnung:** ein POST je Freigabe, nie wiederholt; beim Start laufende Anfragen werden `failed` und nicht neu gesendet; erneute Freigabe ist eine neue, gezählte Freigabe.
 - **E-6 Polling:** 3 s, Gesamtdeadline `MAGNIFIC_TIMEOUT_MS` (180000), 30 s je Request, `redirect: 'error'`, Antworten ≤ 64 KiB; Download nur `https:` über `fetchRemote`.

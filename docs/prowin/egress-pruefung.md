@@ -76,7 +76,7 @@ reproduzierbar `ENOENT` auf; danach bestanden Regression und Gesamtsuite.
 - `GET https://api.magnific.com/v1/ai/magnific-one/<task-uuid>` (UUID-Muster),
 
 jeweils mit `redirect: 'error'`. Verglichen wird die vollständige URL: Query, Fragment, Userinfo,
-Port, `http:`, andere Pfade (auch unter `api.magnific.com`), täuschende Hosts und falsche Methoden
+abweichende Ports (ein ausdrückliches `:443` und Großschreibung des Hosts werden zur erlaubten URL normalisiert), `http:`, andere Pfade (auch unter `api.magnific.com`), täuschende Hosts und falsche Methoden
 bleiben blockiert; ebenso `api.openai.com`, `generativelanguage.googleapis.com`,
 `ark.ap-southeast.bytepluses.com` und `api.freepik.com`. Das Journalformat ist unverändert
 (`origin`, `pathname` oder `[blocked]`, `allowed`). Belege: `tests/aiEgress.test.ts` (47 Tests) und

@@ -35,8 +35,9 @@ Speichern und erneut vor dem Senden von personenbezogenen Daten bereinigt.
   sie einen neutralen SVG-Platzhalter („Bild wartet auf Freigabe“, `Cache-Control: no-store`),
   danach die Bytes des gespeicherten Assets. Dadurch muss der Server nach der Freigabe keine Frames
   umschreiben (keine Kollision mit Template-Guard/Brand-Normalisierung).
-- **E-3 Wer darf freigeben:** jede angemeldete Person mit Schreibzugriff auf die Arbeitsfläche
-  (`requireCanvas`-Prüfung wie bei anderen Canvas-Aktionen), **nur über die Browser-Session**
+- **E-3 Wer darf freigeben:** jede angemeldete Person mit dauerhaftem Zugriff auf die Arbeitsfläche
+  (Eigentümer, Mitglieder, Workspace-Mitglieder; **nicht** Besucher, die nur über `linkAccess = 'edit'`
+  Zugriff haben; Verwerfen genügt normaler Schreibzugriff), **nur über die Browser-Session**
   (Cookie). Bearer-/MCP-OAuth-Token, Agent-Keys und Resident-Läufe werden abgewiesen; es gibt kein
   MCP- oder Agent-Tool zum Freigeben. Zusätzlich `Origin`-Prüfung gegen die Instanz-Origin.
 - **E-4 Kostenkontrolle ohne Creditpreis:** Der Creditpreis ist unbelegt (TASK-84), daher

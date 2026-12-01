@@ -58,7 +58,8 @@ setzt die Anfrage auf `completed`. Details: [M5-Spec](../superpowers/specs/2026-
 4. **Freigabe:** Einmal „Generieren“ im Browser klicken. Nicht erneut klicken, nicht wiederholen, auch nicht bei `failed` (jede Freigabe zählt und kann kosten).
 5. **Prüfen:** Status `completed`; Asset im Frame sichtbar (Seite neu laden, `/ir/<id>` leitet auf `/a/<id>.webp`); Seitenverhältnis `1:1`; Bild ohne Text und Logos.
 6. **Kontostand nachher:** Credit-Stand erneut festhalten; die Differenz ist der erste Nachweis für TASK-84 AC1. Die Ergebnis-URL wird bewusst nicht geloggt; den Ergebnis-Host daher, sofern möglich, im Netzwerkprotokoll der Testinstanz festhalten (schließt Lücke E-7).
-7. **Dokumentieren:** Datum, Differenz, Dauer, Ergebnis; bereinigt (ohne Key, ohne Ergebnis-URL-Pfad) unter `docs/prowin/evidence/` ablegen und TASK-41 AC1 erst dann abhaken.
+7. **Ergebnisdatei:** Dateigröße und Pixelmaße des Ergebnisses (vor der WebP-Umwandlung, soweit erfassbar, und des gespeicherten Assets) festhalten; der Download erlaubt bis 25 MB.
+8. **Dokumentieren:** Datum, Differenz, Dauer, Ergebnis; bereinigt (ohne Key, ohne Ergebnis-URL-Pfad) unter `docs/prowin/evidence/` ablegen und TASK-41 AC1 erst dann abhaken.
 
 ## Grenzen und bekannte Einschränkungen
 
@@ -68,7 +69,9 @@ setzt die Anfrage auf `completed`. Details: [M5-Spec](../superpowers/specs/2026-
 - **Region/DPA:** Verarbeitung bei Magnific (Region, Subprozessoren, Retention) ist ungeklärt (TASK-84). Der Bildprompt geht an Magnific, nicht an Requesty. Bildinhalte werden nicht geprüft.
 - **Filter ist regelbasiert:** nicht erkannt werden Namen Dritter ohne Kontext, freie Adressen ohne Straßenmuster. Bewusst übervorsichtig bei Ziffernfolgen ab 7 Ziffern und großgeschriebenen Kontextwörtern; zu viele Kontextbegriffe lösen eine Ablehnung aus (fail closed).
 - **Eine Instanz vorausgesetzt:** Mutex, Pro-Minute-Zähler (im Speicher) und die Wiederherstellung beim Start (`running` → `failed`) gehen von genau einem Serverprozess aus. Bei Rolling Deploys oder mehreren Instanzen kann ein laufender Auftrag des alten Prozesses fälschlich als unterbrochen markiert werden und Limits werden nicht gemeinsam gezählt (Tageslimits liegen in der Datenbank, die Pro-Minute-Prüfung nicht).
-- **Nicht atomar:** Freigabe-Eintrag und Statuswechsel auf `running` liegen nicht in einer Transaktion; die Tabelle `image_request_confirmations` wird nicht bereinigt.
+- **Freigabe atomar:** Freigabe-Eintrag und Statuswechsel auf `running` liegen in einer Transaktion; schlägt sie fehl, bleibt der Status unverändert (503). Ohne `MAGNIFIC_API_KEY` wird die Freigabe vorab mit 409 abgewiesen (keine Zählung, kein Eintrag). Die Tabelle `image_request_confirmations` wird nicht bereinigt.
+- **Freigabe nur mit dauerhaftem Zugriff:** Eigentümer, Mitglieder und Workspace-Mitglieder dürfen kostenpflichtig freigeben, Besucher mit reinem Link-Edit-Zugriff nicht (403); Verwerfen genügt Schreibzugriff.
+- **Ergebnisgröße:** Der Ergebnis-Download ist auf 25 MB begrenzt (statt 5 MB); das Bild wird vor `createAsset` zu WebP umkodiert, dessen 5-MB-Grenze danach gilt.
 - **Gesamtzeit:** Die Gesamtdauer kann `MAGNIFIC_TIMEOUT_MS` um das Timeout des Ergebnis-Downloads überschreiten.
 - **Kostenhinweis:** Eine fehlgeschlagene Anfrage nach gesendetem POST trägt den Hinweis, dass Kosten entstanden sein können; ein Timeout bricht nur die Wartezeit ab, nicht eine laufende Erzeugung beim Anbieter.
 - **Attribution (E-10):** „Bilder erzeugt mit Magnific“ steht nur im Panel-Fuß, nicht am Freigabeknopf, bis TASK-84 die Pflicht klärt.
