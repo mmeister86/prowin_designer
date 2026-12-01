@@ -97,11 +97,11 @@ Diese Mechanismen sind entfernt und werden nicht als Rybbit-Anforderung übernom
 
 ### Server (`server/mcp.ts`, jetzt No-op)
 
-| Bisheriges Event         | Auslöser                                                                           | Bisherige Eigenschaften                                                            |
-| ------------------------ | ---------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
-| `image_generated`        | Bildgenerierung und Asset-Speicherung erfolgreich                                  | `canvas_id`, `aspect`, `quality`, `billed_to`; Identität: Owner-ID oder Agent-Name |
-| `custom_agent_connected` | Authentifizierte MCP-`initialize`-Nachricht                                        | `agent_client`, `agent_client_version`; Identität: User-ID                         |
-| `custom_agent_used`      | Authentifizierte MCP-`tools/call`-Nachricht, zuvor einmal je User/Event/30 Minuten | `first_tool`; Identität: User-ID                                                   |
+| Bisheriges Event         | Auslöser                                                                           | Bisherige Eigenschaften                                                                         |
+| ------------------------ | ---------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
+| `image_generated`        | Bildgenerierung und Asset-Speicherung erfolgreich                                  | `canvas_id`, `aspect` (seit M5 ohne `quality`/`billed_to`); Identität: Owner-ID oder Agent-Name |
+| `custom_agent_connected` | Authentifizierte MCP-`initialize`-Nachricht                                        | `agent_client`, `agent_client_version`; Identität: User-ID                                      |
+| `custom_agent_used`      | Authentifizierte MCP-`tools/call`-Nachricht, zuvor einmal je User/Event/30 Minuten | `first_tool`; Identität: User-ID                                                                |
 
 ### Vorgesehene Produkt-Zuordnung (noch nicht implementiert)
 

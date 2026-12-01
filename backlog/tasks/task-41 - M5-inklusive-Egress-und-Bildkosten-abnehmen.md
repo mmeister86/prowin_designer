@@ -1,10 +1,10 @@
 ---
 id: TASK-41
 title: M5 inklusive Egress und Bildkosten abnehmen
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-10-23T09:52:00Z'
-updated_date: '2026-11-27T21:30:44Z'
+updated_date: '2026-12-01T20:30:00Z'
 labels:
   - prowin
   - implementation
@@ -34,7 +34,17 @@ Quellen: Umsetzung §§ 7.6, 11, 14 (M5)
 <!-- AC:BEGIN -->
 
 - [ ] #1 Ein bestätigter Bildlauf erzeugt ein nutzbares Asset; ohne Bestätigung gibt es keinen kostenpflichtigen Request.
-- [ ] #2 Egress-Test umfasst die verifizierten Magnific-Hosts und blockiert frühere Bildprovider.
+- [x] #2 Egress-Test umfasst die verifizierten Magnific-Hosts und blockiert frühere Bildprovider.
 - [ ] #3 PII-Filter, Timeout, Rate Limit und Kostenkontrolle sind mit belegten Ergebnissen geprüft.
 
 <!-- AC:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+2026-12-01: Teil 1 umgesetzt. Egress-Fixture tests/fixtures/ai-egress.mjs erlaubt genau POST https://api.magnific.com/v1/ai/magnific-one und GET …/magnific-one/<uuid> mit redirect 'error'; tests/aiEgress.test.ts blockiert frühere Bildprovider und alle anderen Ziele. tests/m5Acceptance.test.ts fährt die echte Kette (MCP-Anfrage → Freigabe-Route → Job → generateImage → generateWithMagnific) mit Egress-Journal um einen simulierten Magnific-Transport; der Ergebnis-Download ist bewusst gestubbt (E-7). Matrix, Grenzen und Live-Runbook: docs/prowin/m5-abnahme.md.
+AC1 NICHT abgehakt: „ohne Bestätigung kein Request“ ist simuliert belegt, aber ein bestätigter Lauf mit echtem Asset braucht einen bezahlten Live-Lauf nach Nutzerfreigabe (Runbook vorbereitet, nicht ausgeführt).
+AC2 abgehakt (Testprozess-Egress; Ergebnis-Host nicht abgedeckt, nicht Produktionsfirewall).
+AC3 NICHT abgehakt: PII-Filter, Timeout, Pro-Minute-Limit und zählbasierte Tages-/Personenlimits sind getestet (simuliert); creditbasierte Kostenkontrolle ist durch TASK-84 blockiert (Creditpreis für medium/1k unbekannt).
+Blocker beim Nutzer: Freigabe und Ausführung des Live-Laufs; Versand der Anfrage für TASK-84.
+<!-- SECTION:NOTES:END -->

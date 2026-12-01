@@ -90,6 +90,10 @@ Entfernt sind alle `CHATGPT_*`, `DOOP_AGENT_OPENAI_MODEL`,
 Alte Deployment-/`.env`-Einträge dieser Namen sind wirkungslos und können entfernt
 werden; sie reaktivieren keine alten Flows.
 
+> **Überholt durch M5 (01.12.2026):** `DOOP_IMAGE_ROUTER_MODEL`, `GEMINI_MODELS_URL` und
+> `ARK_IMAGES_URL` sind entfernt; Magnific One ist das einzige Bildmodell
+> ([M5-Abnahme](m5-abnahme.md)). Die folgenden Absätze beschreiben den damaligen Stand.
+
 `DOOP_IMAGE_ROUTER_MODEL` ist vom entfernten Agent-Modell entkoppelt und hat nun
 den eigenständigen Default `gpt-5.6-terra`. Wer zuvor den Agent-Default auch für
 OpenAI-Serverbilder überschrieben hatte, übernimmt diese Wahl ausdrücklich in

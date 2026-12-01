@@ -1,0 +1,97 @@
+# M5-Abnahmematrix (TASK-39, TASK-40, TASK-41)
+
+Stand: 01.12.2026. **TASK-39 und TASK-40 sind umgesetzt und mit automatisierten Tests belegt (Done).
+TASK-41 bleibt In Progress:** AC1 braucht einen bezahlten Live-Lauf nach Nutzerfreigabe, die
+Kostenkontrolle ist nur zählbasiert belegt (Creditpreis offen, TASK-84). **Keine Milestone-Freigabe.**
+Grundlage: [Umsetzung §§ 7.6, 11, 14](doop-fork-umsetzung.md), [Magnific-Prüfung](magnific-pruefung.md),
+[Entscheidungsprotokoll](../../backlog/decisions/decision-1%20-%20M5-Magnific-Bildpipeline.md) (E-1…E-12).
+
+## Evidenzklassen
+
+| Klasse               | Bedeutung in diesem Dokument                                                                                    |
+| -------------------- | --------------------------------------------------------------------------------------------------------------- |
+| **Test (simuliert)** | Automatisierter Test mit simuliertem Magnific-Transport. Beweist Logik und Grenzen im Code, nicht den Anbieter. |
+| **Live-Beobachtung** | Nur der Lauf vom 09.11.2026 ([Nachweis](evidence/magnific-live-2026-11-09.json)), vor dieser Integration.       |
+| **Offen**            | Kein Beleg; braucht den Nutzer oder den Anbieter.                                                               |
+
+Nichts hier ist durch einen echten Magnific-Aufruf nach der Integration belegt.
+
+## Architektur in einem Absatz
+
+`generate_image` (MCP und Resident) legt nur eine **Bildanfrage** (`pending`) an und liefert eine
+stabile `/ir/<id>`-URL. Eine angemeldete Person gibt sie im Browser frei (Cookie-Session, kein
+Bearer-Token, Origin-Prüfung). Der Server filtert den Prompt erneut, sendet genau einen POST,
+pollt alle 3 s, lädt das Ergebnis, speichert es über `sharp` und `createAsset` als WebP-Asset und
+setzt die Anfrage auf `completed`. Details: [M5-Spec](../superpowers/specs/2026-12-01-m5-magnific-bilder-design.md).
+
+## TASK-39 – Adapter und alleiniges Bildmodell
+
+| AC  | Wortlaut (gekürzt)                                                                                         | Belege                                                                                                                                                                                                                                                                                                                               | Status           |
+| --- | ---------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------- |
+| 1   | `magnific-one` ist der Eintrag in `IMAGE_MODELS`; alte Bildprovider aus Pfaden und Konfiguration entfernt. | `tests/imageGen.test.ts`: „holds Magnific One as the only entry“, „reads a retired stored preference as no preference“, „reports availability from the server key“. Env-Variablen `GEMINI_MODELS_URL`, `ARK_IMAGES_URL`, `DOOP_IMAGE_ROUTER_MODEL` entfernt; `OPENAI/GEMINI/ARK_API_KEY` nur noch als verbotene Namen im Boot-Guard. | Test (simuliert) |
+| 2   | Task-ID, Polling, Timeout, API-Fehler gemäß API; Ergebnisse als Assets über `storage`.                     | `tests/magnificClient.test.ts` (POST einmal, Polling nur der erzeugten Task, Fehlerabbildung, Deadline, Body-Limit, UUID-/Status-Prüfung); `tests/imageGen.test.ts` „stores the generated webp through createAsset and storage“; `tests/m5Acceptance.test.ts` durchläuft die Kette bis zum Asset und zu `/ir/`.                      | Test (simuliert) |
+| 3   | Tests für Erfolg, Fehler, Timeout, Asset-Persistenz; Brand-Kit oder Prompt-Fallback wird angewendet.       | Erfolg/Fehler/Timeout: `tests/magnificClient.test.ts`, `tests/imageGen.test.ts` („times out when the task never completes“). Fallback: `tests/imagePrompt.test.ts` „ends with the exact suffix and carries the brand line“ (Bildsprache-Zeile aus `DESIGN-prowin.md` § 7; Brand-Kit-Anbindung Q5 bleibt offen).                      | Test (simuliert) |
+
+## TASK-40 – Filter und Freigabe nur per Klick
+
+| AC  | Wortlaut (gekürzt)                                                                                         | Belege                                                                                                                                                                                                                                                                                                                                                                                                               | Status                               |
+| --- | ---------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------ |
+| 1   | Jede Generierung braucht eine ausdrückliche Nutzeraktion; Agent/MCP können nicht umgehen.                  | `tests/agentImageRequests.test.ts`: MCP und Resident legen nur `pending` an, kein Fetch; „registers no tool that confirms or approves an image“. `tests/imageRequests.test.ts` (HTTP): 403 bei Bearer, ohne Cookie, ohne/fremdem Origin. `tests/m5Acceptance.test.ts`: Anfrage → kein Request; Freigabe per Bearer/ohne Session → 403, kein Request. `tests/imageRequestsPanel.test.tsx`: UI gibt genau einmal frei. | Test (simuliert)                     |
+| 2   | Adapter entfernt Namen, Telefon, Adressen anhand Kontext/Rollen und Filter; Tests mit contact/date.        | `tests/imagePrompt.test.ts` (Rollen-Extraktion, E-Mail/Telefon/IBAN/Datum/Straße/PLZ, Kontexttexte, Namen, fail-closed bei zu vielen Begriffen); `tests/imageRequests.test.ts` („filters again at send time“); `tests/m5Acceptance.test.ts` prüft den **gesendeten POST-Body** auf contact/date/Personendaten.                                                                                                       | Test (simuliert)                     |
+| 3   | Suffix `no text, no letters, no logos, no watermarks`; `MCP_GENERATIONS_PER_MIN` und Kostenlimits greifen. | `tests/imagePrompt.test.ts` (Suffix zuletzt, nie gekürzt, idempotent); `tests/imageRequests.test.ts` („enforces MCP_GENERATIONS_PER_MIN per person“, Tages- und Personenlimit, `0` sperrt, „allows at most 20 open requests per canvas“); `tests/m5Acceptance.test.ts` („daily limit“ → kein Request).                                                                                                               | Test (simuliert); Kosten zählbasiert |
+
+## TASK-41 – M5-Abnahme inklusive Egress und Bildkosten
+
+| AC  | Wortlaut                                                                                               | Belege                                                                                                                                                                                                                                                                                                                                                                                                                          | Status                                                                                                                                                                                                                               |
+| --- | ------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 1   | Ein bestätigter Bildlauf erzeugt ein nutzbares Asset; ohne Bestätigung kein kostenpflichtiger Request. | „Ohne Bestätigung kein Request“: `tests/m5Acceptance.test.ts` (Journal fehlt bis zur Freigabe, Transport nie aufgerufen). „Bestätigter Lauf erzeugt ein Asset“: **nur simuliert** (gleicher Test: ein POST, ein GET, WebP-Asset, `/ir/` leitet auf `/a/<id>.webp`).                                                                                                                                                             | **Offen:** kein echter Lauf nach der Integration. Ein bezahlter Lauf über die echte UI nach Nutzerfreigabe ist nötig; siehe [Live-Lauf](#bezahlter-live-lauf-runbook-tasks-41-ac1).                                                  |
+| 2   | Egress-Test umfasst die verifizierten Magnific-Hosts und blockiert frühere Bildprovider.               | `tests/aiEgress.test.ts`: erlaubt nur `POST …/v1/ai/magnific-one` und `GET …/magnific-one/<uuid>` mit `redirect: 'error'`; blockiert andere Pfade, Query, Fragment, Userinfo, Port, `http:`, falsche Methoden, `api.openai.com`, `generativelanguage.googleapis.com`, `ark.ap-southeast.bytepluses.com`, `api.freepik.com`. `tests/m5Acceptance.test.ts`: Journal der echten Kette (zwei erlaubte Einträge, keine blockierten). | Test (simuliert), Prozessgrenze des Tests; Ergebnis-Host nicht abgedeckt (E-7), siehe Grenzen.                                                                                                                                       |
+| 3   | PII-Filter, Timeout, Rate Limit und Kostenkontrolle mit belegten Ergebnissen geprüft.                  | PII: `tests/m5Acceptance.test.ts` (POST-Body ohne Kontakt-, Datums- und Personendaten). Timeout: gleicher Test, `failed`, genau ein POST, kein zweiter. Rate Limit: `tests/imageRequests.test.ts` (pro Minute). Kosten: Tageslimits instanzweit und pro Person, `0` sperrt, kein Request bei Limit.                                                                                                                             | Teilweise belegt: **zählbasierte** Limits getestet; **creditbasierte** Kostenkontrolle ist durch TASK-84 blockiert (Creditpreis für `medium`/`1k` ungeklärt). Der Haken bleibt daher offen, bis TASK-84 und der Live-Lauf vorliegen. |
+
+## Bezahlter Live-Lauf (Runbook, TASK-41 AC1)
+
+**Nicht ausgeführt.** Nur mit ausdrücklicher Freigabe des Nutzers (Kosten, E-12). Genau ein Lauf:
+
+1. **Vorbedingungen:** `MAGNIFIC_API_KEY` auf der Testinstanz gesetzt (privat bereitgestellt, nie committet); im Magnific-Dashboard ein Credit-Limit gesetzt und dessen Betrag notiert; `IMAGE_GENERATIONS_PER_DAY` und `IMAGE_GENERATIONS_PER_USER_PER_DAY` auf kleine Werte; Boot-Guard-Variablen ungesetzt.
+2. **Kontostand vorher:** Credit-Stand im Magnific-Dashboard mit Zeitstempel festhalten.
+3. **Anfrage:** In einer Testarbeitsfläche den Agenten ein Bild anfordern lassen (Motiv ohne Personenbezug). Prüfen: In der Bildanfragen-Liste steht eine Anfrage `pending`, `/ir/<id>` zeigt den Platzhalter, im Magnific-Dashboard erscheint noch keine Nutzung.
+4. **Freigabe:** Einmal „Generieren“ im Browser klicken. Nicht erneut klicken, nicht wiederholen, auch nicht bei `failed` (jede Freigabe zählt und kann kosten).
+5. **Prüfen:** Status `completed`; Asset im Frame sichtbar (Seite neu laden, `/ir/<id>` leitet auf `/a/<id>.webp`); Seitenverhältnis `1:1`; Bild ohne Text und Logos.
+6. **Kontostand nachher:** Credit-Stand erneut festhalten; die Differenz ist der erste Nachweis für TASK-84 AC1. Die Ergebnis-URL wird bewusst nicht geloggt; den Ergebnis-Host daher, sofern möglich, im Netzwerkprotokoll der Testinstanz festhalten (schließt Lücke E-7).
+7. **Dokumentieren:** Datum, Differenz, Dauer, Ergebnis; bereinigt (ohne Key, ohne Ergebnis-URL-Pfad) unter `docs/prowin/evidence/` ablegen und TASK-41 AC1 erst dann abhaken.
+
+## Grenzen und bekannte Einschränkungen
+
+- **Alles simuliert:** Der Abnahmetest nutzt einen simulierten Magnific-Transport und eine In-Memory-Byte-Ablage. Er belegt weder reale Antwortzeiten, Fehlerverhalten, Kosten noch den echten Ergebnis-Host.
+- **Ergebnis-Download außerhalb (E-7):** Der Host der Ergebnis-URL ist nie beobachtet worden. Der Download (`fetchRemote`, SSRF-Schutz) liegt außerhalb der KI-Egress-Allowlist und ist im Abnahmetest **gestubbt**. Die Kette zeigt nur, dass die URL übergeben wird.
+- **Egress nur Testprozess:** wie in [Egress-Prüfung](egress-pruefung.md): keine Produktionsfirewall, keine Messung von Node-HTTP/Undici/Chromium-Verkehr.
+- **Region/DPA:** Verarbeitung bei Magnific (Region, Subprozessoren, Retention) ist ungeklärt (TASK-84). Der Bildprompt geht an Magnific, nicht an Requesty. Bildinhalte werden nicht geprüft.
+- **Filter ist regelbasiert:** nicht erkannt werden Namen Dritter ohne Kontext, freie Adressen ohne Straßenmuster. Bewusst übervorsichtig bei Ziffernfolgen ab 7 Ziffern und großgeschriebenen Kontextwörtern; zu viele Kontextbegriffe lösen eine Ablehnung aus (fail closed).
+- **Eine Instanz vorausgesetzt:** Mutex, Pro-Minute-Zähler (im Speicher) und die Wiederherstellung beim Start (`running` → `failed`) gehen von genau einem Serverprozess aus. Bei Rolling Deploys oder mehreren Instanzen kann ein laufender Auftrag des alten Prozesses fälschlich als unterbrochen markiert werden und Limits werden nicht gemeinsam gezählt (Tageslimits liegen in der Datenbank, die Pro-Minute-Prüfung nicht).
+- **Nicht atomar:** Freigabe-Eintrag und Statuswechsel auf `running` liegen nicht in einer Transaktion; die Tabelle `image_request_confirmations` wird nicht bereinigt.
+- **Gesamtzeit:** Die Gesamtdauer kann `MAGNIFIC_TIMEOUT_MS` um das Timeout des Ergebnis-Downloads überschreiten.
+- **Kostenhinweis:** Eine fehlgeschlagene Anfrage nach gesendetem POST trägt den Hinweis, dass Kosten entstanden sein können; ein Timeout bricht nur die Wartezeit ab, nicht eine laufende Erzeugung beim Anbieter.
+- **Attribution (E-10):** „Bilder erzeugt mit Magnific“ steht nur im Panel-Fuß, nicht am Freigabeknopf, bis TASK-84 die Pflicht klärt.
+- **Kein Re-Sync nach WebSocket-Reconnect:** Das Panel kann nach einem Verbindungsabbruch veraltete Zustände zeigen, bis es neu geladen wird.
+- **Seitenverhältnisse:** `3:2` und `2:3` stammen aus dem OpenAPI-Enum, nur `1:1` ist live belegt.
+- **Alte Bildmodell-Präferenzen** gespeicherter Nutzer lesen sich als „keine Präferenz“.
+- **Bekannte Kleinigkeiten ohne Funktionswirkung:** zwei nicht dekodierte numerische HTML-Entities in der Rollen-Extraktion, ein nicht geschlossenes Rollen-Tag verschluckt den Rest, Straßenmuster-Fehltreffer („Parkplatz 2“), 1–2-stellige Namensteile werden nicht entfernt, überholte Prompt-Hinweise im Resident-Text (`resident.ts`).
+
+## Offene Punkte für den Nutzer
+
+| Punkt                                                                 | Wer            | Verweis                                                 |
+| --------------------------------------------------------------------- | -------------- | ------------------------------------------------------- |
+| Bezahlter Live-Lauf freigeben und ausführen                           | Nutzer         | oben; TASK-41 AC1                                       |
+| Anfrage an Magnific senden (Preis, Rechte/Attribution, DPA, Regionen) | Nutzer         | [Entwurf](magnific-anfrage-entwurf.md); TASK-84 AC1–AC3 |
+| Ergebnis-Host beobachten und ggf. in die Egress-Prüfung aufnehmen     | beim Live-Lauf | E-7                                                     |
+| Brand-Kit-Anbindung (Q5)                                              | später         | Fallback `DESIGN-prowin.md` § 7                         |
+| Stockfoto-Entscheidung                                                | separat        | TASK-84 AC4                                             |
+| Manuelle UI-Prüfung des Bildanfragen-Panels im Browser                | Nutzer         | nur durch Komponenten-Tests belegt, kein Browser-Smoke  |
+
+## Reproduzieren
+
+```bash
+bun run test -- tests/aiEgress.test.ts tests/m5Acceptance.test.ts
+bun run test -- tests/magnificClient.test.ts tests/imageGen.test.ts tests/imagePrompt.test.ts tests/imageRequests.test.ts tests/agentImageRequests.test.ts tests/imageRequestsPanel.test.tsx
+bun run typecheck && bun run lint && bun run format:check && bun run doc-lint
+```

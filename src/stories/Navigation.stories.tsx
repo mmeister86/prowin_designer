@@ -81,15 +81,15 @@ function SegmentedDemo() {
 export const SegmentedStory: Story = { name: 'Segmented', render: () => <SegmentedDemo /> }
 
 function ChipsDemo() {
-  const [model, setModel] = useState('gpt-image-2')
+  const [aspect, setAspect] = useState('square')
   const [shelf, setShelf] = useState('all')
   return (
     <div className="flex flex-col gap-5">
-      <ToggleChipGroup aria-label="Image model" value={model} onValueChange={setModel}>
-        <ToggleChipItem value="gpt-image-2">GPT Image 2</ToggleChipItem>
-        <ToggleChipItem value="nano-banana-2">Nano Banana 2</ToggleChipItem>
-        <ToggleChip state="idle" title="Connect a Seedream account first">
-          Seedream 5 Pro
+      <ToggleChipGroup aria-label="Image format" value={aspect} onValueChange={setAspect}>
+        <ToggleChipItem value="square">Square</ToggleChipItem>
+        <ToggleChipItem value="landscape">Landscape</ToggleChipItem>
+        <ToggleChip state="idle" title="Not available for this server">
+          Portrait
         </ToggleChip>
       </ToggleChipGroup>
       <ToggleChipGroup aria-label="Shelf" className="gap-1.5" value={shelf} onValueChange={setShelf}>

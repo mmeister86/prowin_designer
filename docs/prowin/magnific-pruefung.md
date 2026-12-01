@@ -2,6 +2,8 @@
 
 **Stand:** 27.11.2026 · **Status:** TASK-38 abgenommen. Dokumentation, Offline-Prüfung und ein autorisierter Live-Lauf erfolgreich; konkrete Credit-Abbuchung, Preis und Rechts-/Regionsnachweise offen und an TASK-84 übergeben.
 
+**Nachtrag 01.12.2026:** TASK-39 und TASK-40 sind umgesetzt (Adapter `server/prowin/magnific.ts`, Bildanfragen mit Browser-Freigabe). Diese Prüfung bleibt die Quelle für die API-Fakten; die Abnahme von TASK-41 und die offenen Anbieter-Nachweise (TASK-84) stehen in [M5-Abnahme](m5-abnahme.md) und im [Anfrage-Entwurf](magnific-anfrage-entwurf.md). Der Adapter nutzt `aspect_ratio` `1:1`, `3:2`, `2:3` aus dem OpenAPI-Enum; nur `1:1` ist live belegt.
+
 **Zweck:** Belege für TASK-39 sammeln. Kein Runtime-Adapter, keine Env-/Registry-/UI-Änderung. Am 09.11.2026 wurde genau ein kostenpflichtiger Generierungsversuch ausdrücklich autorisiert und erfolgreich ausgeführt. Am 27.11.2026 hat der Nutzer TASK-38 abgenommen; AC3 wurde auf den dokumentierten Kenntnisstand eingegrenzt, die fehlenden Kosten-/Rechts-/Regionsbelege verfolgt TASK-84 vor der M5-Abnahme (TASK-41).
 
 ## 1. Evidenzklassen
