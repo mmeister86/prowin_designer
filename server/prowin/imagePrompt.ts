@@ -32,7 +32,7 @@ export function collectPiiContext(canvas: Pick<Canvas, 'frames'>, people: string
   return { texts, names: people.map((p) => p.trim()).filter(Boolean) }
 }
 
-const MAX_TERMS = 200
+const MAX_TERMS = 1000
 const L = '\\p{L}\\p{N}'
 const DATE = new RegExp(`(?<![${L}.])(?:\\d{1,2}\\.\\d{1,2}\\.(?:\\d{4}|\\d{2})|\\d{4}-\\d{2}-\\d{2})(?![${L}])`, 'gu')
 const STREET = new RegExp(
@@ -57,28 +57,34 @@ function literal(text: string): RegExp {
   return new RegExp(`(?<![${L}])${body}(?![${L}])`, 'giu')
 }
 
-/** Terms shorter than 3 characters are not removed (too many false hits); at most MAX_TERMS, longest first.
- *  whole text, then its lines/comma parts, then capitalised words, longest first */
+const TOO_MANY_TERMS = 'Zu viele Kontaktangaben auf der Arbeitsfläche, um den Bildprompt sicher zu filtern.'
+const trimEdges = (t: string) => t.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, '')
+
+/** Terms shorter than 3 characters are not removed (too many false hits).
+ *  Deduped case-insensitively, tiers in priority order: person names and their parts, whole
+ *  contact/date texts and their line/comma parts, capitalised single words. Nothing is dropped
+ *  silently: above MAX_TERMS the call throws (fail closed). Returned longest first for removal. */
 function contextTerms(texts: readonly string[], names: readonly string[]): string[] {
-  const terms = new Set<string>()
+  const seen = new Set<string>()
+  const terms: string[] = []
   const add = (t: string) => {
     const v = t.trim()
-    if (v.length >= 3) terms.add(v)
+    const key = v.toLowerCase()
+    if (v.length < 3 || seen.has(key)) return
+    seen.add(key)
+    terms.push(v)
+  }
+  for (const name of names) {
+    add(name)
+    for (const part of name.split(/[\s-]+/)) add(trimEdges(part))
   }
   for (const text of texts) {
     add(text)
     for (const part of text.split(/[\n,]+/)) add(part)
-    for (const word of text.split(/[\s,;:()]+/))
-      if (/^\p{Lu}/u.test(word)) add(word.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, ''))
   }
-  for (const name of names) {
-    add(name)
-    for (const part of name.split(/[\s-]+/)) add(part.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, ''))
-  }
-  return [...terms]
-    .filter((t) => t.length >= 3)
-    .sort((a, b) => b.length - a.length)
-    .slice(0, MAX_TERMS)
+  for (const text of texts) for (const word of text.split(/[\s,;:()]+/)) if (/^\p{Lu}/u.test(word)) add(trimEdges(word))
+  if (terms.length > MAX_TERMS) throw new Error(TOO_MANY_TERMS)
+  return terms.sort((a, b) => b.length - a.length)
 }
 
 /** Remove personal data from a free-text image prompt. */

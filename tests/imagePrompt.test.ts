@@ -105,9 +105,22 @@ describe('hyphens and loose phone forms', () => {
     expect(prompt).toBe('Küche')
   })
 
-  it('fails closed instead of skipping a term that cannot compile', () => {
-    const boom = { texts: [], names: { length: 1, 0: 'Abc', [Symbol.iterator]: undefined } as never }
-    expect(() => sanitizeImagePrompt('Abc', boom)).toThrow()
+  it('removes a hyphenated e-mail given as a context term', () => {
+    const { prompt } = sanitizeImagePrompt('Szene bei info@my-firma.de', { texts: ['info@my-firma.de'], names: [] })
+    expect(prompt).toBe('Szene bei')
+  })
+
+  it('keeps a short surname when many long contact frames are present', () => {
+    const texts = Array.from({ length: 200 }, (_, i) => `Sehr lange Kontaktzeile Nummer ${i} Musterstadt`)
+    const { prompt } = sanitizeImagePrompt('Küche Ott Tageslicht', { texts, names: ['Anna Ott'] })
+    expect(prompt).toBe('Küche Tageslicht')
+  })
+
+  it('fails closed with a German error when there are too many terms', () => {
+    const texts = Array.from({ length: 1200 }, (_, i) => `Kontakt${i}`)
+    expect(() => sanitizeImagePrompt('Küche', { texts, names: [] })).toThrow(
+      'Zu viele Kontaktangaben auf der Arbeitsfläche, um den Bildprompt sicher zu filtern.',
+    )
   })
 
   it('removes bracketed and grouped phone numbers', () => {
