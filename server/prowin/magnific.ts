@@ -18,7 +18,7 @@ import { env } from '../env.ts'
 import type { ImageAspect } from '../imageGen.ts'
 
 const GENERATE_URL = 'https://api.magnific.com/v1/ai/magnific-one'
-const POLL_INTERVAL_MS = 5_000
+const POLL_INTERVAL_MS = 3_000
 const REQUEST_TIMEOUT_MS = 30_000
 const MAX_RESPONSE_BYTES = 64 * 1024
 const KNOWN_STATUSES = new Set(['CREATED', 'IN_PROGRESS', 'COMPLETED', 'FAILED'])
@@ -172,7 +172,7 @@ export async function generateWithMagnific(
   aspect: ImageAspect,
   deps: MagnificDeps = {},
 ): Promise<Buffer> {
-  const key = (deps.apiKey !== undefined || 'apiKey' in deps ? deps.apiKey : env.MAGNIFIC_API_KEY)?.trim()
+  const key = ('apiKey' in deps ? deps.apiKey : env.MAGNIFIC_API_KEY)?.trim()
   if (!key) throw new MagnificError('not-configured')
 
   const fetchImpl = deps.fetch ?? fetch
@@ -208,8 +208,8 @@ export async function generateWithMagnific(
     'timeout',
     false,
   ).catch((error: unknown) => {
-    // a POST that may have reached the provider already counts as sent
-    if (error instanceof MagnificError && error.code === 'timeout') throw new MagnificError('timeout', true)
+    // a transport failure (network, timeout, unreadable body) may still have reached the provider: treat as sent
+    if (error instanceof MagnificError) throw new MagnificError(error.code, true)
     throw error
   })
   if (post.status < 200 || post.status >= 300) throw httpError(post.status, false)
@@ -241,6 +241,7 @@ export async function generateWithMagnific(
     if (snapshot.taskId !== taskId) throw new MagnificError('invalid-response', true)
   }
 
+  // The download (fetchRemote, with its own timeout) runs after the polling deadline and is not bound by it.
   const resultUrl = snapshot.generated[0]
   if (!resultUrl) throw new MagnificError('invalid-response', true)
   try {

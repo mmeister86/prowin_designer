@@ -89,6 +89,8 @@ describe('generateWithMagnific', () => {
     expect(h.calls[2]!.url).toBe(POLL_URL)
     expect(h.calls[1]!.init.redirect).toBe('error')
     expect(h.deps.download).toHaveBeenCalledWith(RESULT_URL)
+    expect(h.deps.sleep).toHaveBeenCalledTimes(2)
+    expect(h.deps.sleep).toHaveBeenCalledWith(3000)
   })
 
   it('maps aspects to documented ratios', async () => {
@@ -140,13 +142,13 @@ describe('generateWithMagnific', () => {
     expectClean(err)
   })
 
-  it('maps a network error on the POST to unavailable, not submitted', async () => {
+  it('maps a network error on the POST to unavailable, submitted (a job may exist)', async () => {
     const h = harness(() => {
       throw new TypeError(`fetch failed ${KEY}`)
     })
     const err = await fail(generateWithMagnific('x', 'square', h.deps))
     expect(err.code).toBe('unavailable')
-    expect(err.submitted).toBe(false)
+    expect(err.submitted).toBe(true)
     expectClean(err)
   })
 
@@ -162,7 +164,8 @@ describe('generateWithMagnific', () => {
     const err = await fail(generateWithMagnific('x', 'square', { ...h.deps, timeoutMs: 12_000 }))
     expect(err.code).toBe('timeout')
     expect(err.submitted).toBe(true)
-    expect(h.calls.length).toBeLessThanOrEqual(4)
+    expect(h.calls).toHaveLength(4)
+    expect(h.deps.sleep.mock.calls).toEqual([[3000], [3000], [3000], [3000]])
     expectClean(err)
   })
 
