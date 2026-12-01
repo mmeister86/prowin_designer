@@ -99,6 +99,9 @@ const schema = {
   /* ------------------------------------------------ resident agents */
   DOOP_AGENT_PROVIDER: str({ choices: ['anthropic', 'azure', 'requesty'], default: 'requesty' }),
   REQUESTY_API_KEY: str({ default: undefined }),
+  /* Magnific One, the only image model. Unset = image generation is not configured. */
+  MAGNIFIC_API_KEY: str({ default: undefined }),
+  MAGNIFIC_TIMEOUT_MS: int(1)({ default: 180_000 }),
   /* Operator-only, pinned to the verified EU router. Never a user fetch target. */
   REQUESTY_CHAT_URL: str({
     choices: ['https://router.eu.requesty.ai/v1/chat/completions'],
