@@ -32,16 +32,23 @@ export function collectPiiContext(canvas: Pick<Canvas, 'frames'>, people: string
   return { texts, names: people.map((p) => p.trim()).filter(Boolean) }
 }
 
+const MAX_TERMS = 200
 const L = '\\p{L}\\p{N}'
 const DATE = new RegExp(`(?<![${L}.])(?:\\d{1,2}\\.\\d{1,2}\\.(?:\\d{4}|\\d{2})|\\d{4}-\\d{2}-\\d{2})(?![${L}])`, 'gu')
 const STREET = new RegExp(
   `(?<![${L}])[\\p{L}][\\p{L}-]*(?:stra(?:ß|ss)e|str\\.|weg|gasse|platz|allee|ring|damm)\\s*\\d+\\s?[a-z]?(?![${L}])`,
   'giu',
 )
+/* looser phone forms the redact guard misses: "(0170) 1234567", "170 1234567";
+   a digit group run with separators, >= 7 digits in total (checked in strip) */
+const PHONE_BRACKET = /(?<![\p{L}\p{N}])\(\+?\d[\d ]*\)[ \t/-]*\d[\d \t/-]*\d(?![\p{L}\p{N}])/gu
+const PHONE_GROUPS = new RegExp(`(?<![${L}#.,+])\\d{2,}(?:[ \\t/-]\\d{2,})+(?![${L}])`, 'gu')
+const digitCount = (m: string) => m.replace(/\D/g, '').length
+
 const PLZ_ORT = new RegExp(`(?<![${L}])\\d{5}\\s+\\p{Lu}[\\p{L}-]+(?:\\s+\\p{Lu}[\\p{L}-]+)?`, 'gu')
 
 function escapeRegex(text: string): string {
-  return text.replace(/[.*+?^${}()|[\]\\/-]/g, '\\$&')
+  return text.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&')
 }
 
 /** Case-insensitive, Unicode-bounded match of a literal (whitespace-flexible). */
@@ -50,7 +57,8 @@ function literal(text: string): RegExp {
   return new RegExp(`(?<![${L}])${body}(?![${L}])`, 'giu')
 }
 
-/** whole text, then its lines/comma parts, then capitalised words, longest first */
+/** Terms shorter than 3 characters are not removed (too many false hits); at most MAX_TERMS, longest first.
+ *  whole text, then its lines/comma parts, then capitalised words, longest first */
 function contextTerms(texts: readonly string[], names: readonly string[]): string[] {
   const terms = new Set<string>()
   const add = (t: string) => {
@@ -65,9 +73,12 @@ function contextTerms(texts: readonly string[], names: readonly string[]): strin
   }
   for (const name of names) {
     add(name)
-    for (const part of name.split(/\s+/)) add(part.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, ''))
+    for (const part of name.split(/[\s-]+/)) add(part.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, ''))
   }
-  return [...terms].filter((t) => t.length >= 3).sort((a, b) => b.length - a.length)
+  return [...terms]
+    .filter((t) => t.length >= 3)
+    .sort((a, b) => b.length - a.length)
+    .slice(0, MAX_TERMS)
 }
 
 /** Remove personal data from a free-text image prompt. */
@@ -88,6 +99,8 @@ export function sanitizeImagePrompt(
   strip(IBAN, isIban)
   strip(DATE)
   strip(PHONE, isPhone)
+  strip(PHONE_BRACKET, (m) => digitCount(m) >= 7)
+  strip(PHONE_GROUPS, (m) => digitCount(m) >= 7)
   strip(STREET)
   strip(PLZ_ORT)
   for (const term of contextTerms(context.texts, context.names)) strip(literal(term))
@@ -122,6 +135,8 @@ export function buildMagnificPrompt(sanitized: { prompt: string; removed?: numbe
   const room = MAGNIFIC_PROMPT_MAX - tail.length
   if (motif.length > room) {
     motif = motif.slice(0, room)
+    /* never end on half a surrogate pair */
+    if (/[\ud800-\udbff]$/.test(motif)) motif = motif.slice(0, -1)
     const cut = motif.lastIndexOf(' ')
     if (cut > room / 2) motif = motif.slice(0, cut)
     motif = motif.replace(/[\s,;:.]+$/g, '')

@@ -98,6 +98,30 @@ describe('sanitizeImagePrompt', () => {
   })
 })
 
+describe('hyphens and loose phone forms', () => {
+  it('handles hyphenated context terms without throwing and removes them', () => {
+    const ctx = { texts: ['030-123456', 'info@my-firma.de'], names: ['Meyer-Schmidt'] }
+    const { prompt } = sanitizeImagePrompt('Meyer-Schmidt, Schmidt, 030-123456, Küche', ctx)
+    expect(prompt).toBe('Küche')
+  })
+
+  it('fails closed instead of skipping a term that cannot compile', () => {
+    const boom = { texts: [], names: { length: 1, 0: 'Abc', [Symbol.iterator]: undefined } as never }
+    expect(() => sanitizeImagePrompt('Abc', boom)).toThrow()
+  })
+
+  it('removes bracketed and grouped phone numbers', () => {
+    expect(sanitizeImagePrompt('Küche (0170) 1234567').prompt).toBe('Küche')
+    expect(sanitizeImagePrompt('Küche 170 1234567').prompt).toBe('Küche')
+    expect(sanitizeImagePrompt('Küche (030) 12 34 56 78').prompt).toBe('Küche')
+  })
+
+  it('keeps design numbers', () => {
+    const raw = '3 Gläser, 2026, 50 % Licht, #0077d3, 16 9'
+    expect(sanitizeImagePrompt(raw).prompt).toBe(raw)
+  })
+})
+
 describe('buildMagnificPrompt', () => {
   it('ends with the exact suffix and carries the brand line', () => {
     const out = buildMagnificPrompt({ prompt: 'Helle Küche', removed: 0 })
@@ -116,6 +140,13 @@ describe('buildMagnificPrompt', () => {
     const once = buildMagnificPrompt({ prompt: 'Helle Küche', removed: 0 })
     expect(buildMagnificPrompt({ prompt: once, removed: 0 })).toBe(once)
     expect(buildMagnificPrompt({ prompt: `Helle Küche. ${IMAGE_PROMPT_SUFFIX}`, removed: 0 })).toBe(once)
+  })
+
+  it('is idempotent for a truncated long prompt too', () => {
+    const once = buildMagnificPrompt({ prompt: 'Küche 😀 '.repeat(500), removed: 0 })
+    expect(once.length).toBeLessThanOrEqual(2000)
+    expect(buildMagnificPrompt({ prompt: once, removed: 0 })).toBe(once)
+    expect(once).not.toMatch(/[\ud800-\udbff]\. /)
   })
 
   it('throws a German error when no motif is left', () => {
