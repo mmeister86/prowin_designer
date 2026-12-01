@@ -12,7 +12,20 @@ import {
 /* Image request routes. Confirm and cancel are browser-session only (spec E-3). */
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
-const INSTANCE_ORIGIN = () => new URL(env.BETTER_AUTH_URL).origin
+/* Same trust as better-auth (server/auth.ts trustedOrigins): in production BETTER_AUTH_URL plus
+   TRUSTED_ORIGINS. In development the Vite dev server (another port, or a LAN host) proxies /api without
+   changeOrigin, so the browser's Origin matches the Host the server sees; accept exactly that. */
+function originAllowed(req: express.Request): boolean {
+  const origin = req.get('origin')
+  if (!origin) return false
+  if (env.isProduction) return [env.BETTER_AUTH_URL, ...env.TRUSTED_ORIGINS].some((o) => new URL(o).origin === origin)
+  if (new URL(env.BETTER_AUTH_URL).origin === origin) return true
+  try {
+    return new URL(origin).host === req.get('host')
+  } catch {
+    return false
+  }
+}
 
 export interface ImageRequestRouterDeps {
   /** writes the error response itself and returns null, like server/index.ts requireCanvas */
@@ -42,7 +55,7 @@ function placeholderSvg(status: string, aspect: string): string {
 /** Only a browser session may spend money: no Authorization header (bearer, agent key, MCP OAuth),
  *  a session cookie, and an Origin equal to this instance. /api itself authenticates by cookie only. */
 function browserSessionOnly(req: express.Request, res: express.Response, next: express.NextFunction) {
-  const ok = !req.headers.authorization && !!req.headers.cookie && req.get('origin') === INSTANCE_ORIGIN()
+  const ok = !req.headers.authorization && !!req.headers.cookie && originAllowed(req)
   if (!ok) return void res.status(403).json({ error: 'Bildanfragen können nur im Browser freigegeben werden.' })
   next()
 }

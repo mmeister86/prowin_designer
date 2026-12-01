@@ -621,3 +621,19 @@ export const imageRequests = pgTable(
   },
   (t) => [index('image_requests_canvas_idx').on(t.canvasId), index('image_requests_confirmed_idx').on(t.confirmedAt)],
 )
+
+/** Append-only: one row per human confirmation (a retry of a failed request is a new row), so the daily
+ *  limits count every possibly billed send. */
+export const imageRequestConfirmations = pgTable(
+  'image_request_confirmations',
+  {
+    id: text('id').primaryKey(),
+    requestId: text('request_id').notNull(),
+    userId: text('user_id').notNull(),
+    confirmedAt: bigint('confirmed_at', { mode: 'number' }).notNull(),
+  },
+  (t) => [
+    index('image_request_confirmations_at_idx').on(t.confirmedAt),
+    index('image_request_confirmations_user_idx').on(t.userId, t.confirmedAt),
+  ],
+)

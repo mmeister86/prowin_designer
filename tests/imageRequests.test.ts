@@ -63,6 +63,7 @@ beforeAll(async () => {
 
 beforeEach(async () => {
   await db.delete(schema.imageRequests)
+  await db.delete(schema.imageRequestConfirmations)
   state.generate.mockReset()
   state.createAsset.mockReset()
   state.createAsset.mockResolvedValue({ id: 'asset1', mime: 'image/webp', ext: 'webp', size: 3 })
@@ -218,6 +219,69 @@ describe('confirmImageRequest', () => {
     expect(state.generate).toHaveBeenCalledTimes(2)
   })
 
+  it('counts a re-confirm of a failed request again, for every person who confirmed', async () => {
+    stubEnv('IMAGE_GENERATIONS_PER_DAY', '3')
+    stubEnv('IMAGE_GENERATIONS_PER_USER_PER_DAY', '100')
+    stubEnv('MCP_GENERATIONS_PER_MIN', '100')
+    const a = { id: 'u-owner', name: 'Olga Ownerin' }
+    const b = { id: 'u-member', name: 'Mario Mitglied' }
+    const r = await create()
+    state.generate.mockRejectedValue(new MagnificError('timeout', true))
+    await requests.confirmImageRequest(CANVAS, r.id, a)
+    await requests._internal.settled()
+    await requests.confirmImageRequest(CANVAS, r.id, b)
+    await requests._internal.settled()
+    const rows = await db.select().from(schema.imageRequestConfirmations)
+    expect(rows.map((x) => x.userId).sort()).toEqual(['u-member', 'u-owner'])
+    expect((await row(r.id)).confirmedBy).toBe('u-member')
+    await requests.confirmImageRequest(CANVAS, r.id, b)
+    await requests._internal.settled()
+    await expect(requests.confirmImageRequest(CANVAS, r.id, a)).rejects.toMatchObject({ status: 429 })
+    expect(state.generate).toHaveBeenCalledTimes(3)
+  })
+
+  it('keeps the first person count after another person re-confirms (per-person limit)', async () => {
+    stubEnv('IMAGE_GENERATIONS_PER_USER_PER_DAY', '1')
+    stubEnv('MCP_GENERATIONS_PER_MIN', '100')
+    const a = { id: 'u-owner', name: 'Olga Ownerin' }
+    const b = { id: 'u-member', name: 'Mario Mitglied' }
+    const r = await create()
+    state.generate.mockRejectedValueOnce(new MagnificError('failed', true))
+    await requests.confirmImageRequest(CANVAS, r.id, a)
+    await requests._internal.settled()
+    await requests.confirmImageRequest(CANVAS, r.id, b)
+    await requests._internal.settled()
+    await expect(requests.confirmImageRequest(CANVAS, (await create()).id, a)).rejects.toMatchObject({ status: 429 })
+  })
+
+  it('fails with the German filter message and no send when the live context leaves no motif', async () => {
+    const r = await create()
+    store.getCanvas(CANVAS)!.frames.push(frame('<p data-od-role="contact">Wiese Blumen</p>'))
+    await db
+      .update(schema.imageRequests)
+      .set({ prompt: 'Wiese Blumen. no text, no letters, no logos, no watermarks' })
+      .where(eq(schema.imageRequests.id, r.id))
+    await requests.confirmImageRequest(CANVAS, r.id, user)
+    await requests._internal.settled()
+    const failed = await row(r.id)
+    expect(failed.status).toBe('failed')
+    expect(failed.error).toContain('kein Motiv')
+    expect(state.generate).not.toHaveBeenCalled()
+  })
+
+  it('lets only one of a racing confirm and cancel win', async () => {
+    const r = await create()
+    const results = await Promise.allSettled([
+      requests.confirmImageRequest(CANVAS, r.id, user),
+      requests.cancelImageRequest(CANVAS, r.id),
+    ])
+    await requests._internal.settled()
+    expect(results.filter((x) => x.status === 'fulfilled')).toHaveLength(1)
+    const status = (await row(r.id)).status
+    expect(status === 'completed' || status === 'cancelled').toBe(true)
+    expect(state.generate).toHaveBeenCalledTimes(status === 'completed' ? 1 : 0)
+  })
+
   it('enforces the per-person daily limit but not for other people; old confirmations roll off', async () => {
     stubEnv('IMAGE_GENERATIONS_PER_USER_PER_DAY', '1')
     stubEnv('MCP_GENERATIONS_PER_MIN', '100')
@@ -228,9 +292,9 @@ describe('confirmImageRequest', () => {
     await requests.confirmImageRequest(CANVAS, (await create()).id, { id: 'u-member', name: 'Mario Mitglied' })
     await requests._internal.settled()
     await db
-      .update(schema.imageRequests)
+      .update(schema.imageRequestConfirmations)
       .set({ confirmedAt: Date.now() - 25 * 3600_000 })
-      .where(eq(schema.imageRequests.confirmedBy, 'u-owner'))
+      .where(eq(schema.imageRequestConfirmations.userId, 'u-owner'))
     await requests.confirmImageRequest(CANVAS, (await create()).id, user)
     await requests._internal.settled()
     expect(state.generate).toHaveBeenCalledTimes(3)
@@ -326,6 +390,15 @@ describe('HTTP routes', () => {
     }
     expect(state.generate).not.toHaveBeenCalled()
     expect((await row(r.id)).status).toBe('pending')
+  })
+
+  it('accepts the dev setup: Origin equal to the Host the proxy forwards, but not a third origin', async () => {
+    const r = await create()
+    const host = new URL(base).host
+    const path = `/api/canvases/${CANVAS}/image-requests/${r.id}/confirm`
+    expect((await post(path, { Cookie: 'session=1', Origin: 'http://elsewhere.example:4300' })).status).toBe(403)
+    expect((await post(path, { Cookie: 'session=1', Origin: `http://${host}` })).status).toBe(202)
+    await requests._internal.settled()
   })
 
   it('maps limit and state errors to 429/409, not 500', async () => {

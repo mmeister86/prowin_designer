@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { and, count, desc, eq, gt, inArray } from 'drizzle-orm'
 import { db } from '../db/index.ts'
-import { imageRequests } from '../db/schema.ts'
+import { imageRequestConfirmations, imageRequests } from '../db/schema.ts'
 import * as authSchema from '../db/auth-schema.ts'
 import { env } from '../env.ts'
 import { store } from '../store.ts'
@@ -184,13 +184,17 @@ export async function confirmImageRequest(
     if (hits.length >= env.MCP_GENERATIONS_PER_MIN)
       throw new ImageRequestError(429, 'Zu viele Freigaben in kurzer Zeit. Bitte eine Minute warten.')
     const since = now - DAY_MS
-    const [instance] = await db.select({ n: count() }).from(imageRequests).where(gt(imageRequests.confirmedAt, since))
+    /* count the append-only confirmations, not the request rows: a retry is a new, counted send */
+    const [instance] = await db
+      .select({ n: count() })
+      .from(imageRequestConfirmations)
+      .where(gt(imageRequestConfirmations.confirmedAt, since))
     if ((instance?.n ?? 0) >= env.IMAGE_GENERATIONS_PER_DAY)
       throw new ImageRequestError(429, 'Das Tageslimit für Bildgenerierungen dieser Instanz ist erreicht.')
     const [mine] = await db
       .select({ n: count() })
-      .from(imageRequests)
-      .where(and(gt(imageRequests.confirmedAt, since), eq(imageRequests.confirmedBy, user.id)))
+      .from(imageRequestConfirmations)
+      .where(and(gt(imageRequestConfirmations.confirmedAt, since), eq(imageRequestConfirmations.userId, user.id)))
     if ((mine?.n ?? 0) >= env.IMAGE_GENERATIONS_PER_USER_PER_DAY)
       throw new ImageRequestError(429, 'Dein Tageslimit für Bildgenerierungen ist erreicht.')
     /* conditional: only one caller can move pending/failed to running */
@@ -200,6 +204,9 @@ export async function confirmImageRequest(
       .where(and(eq(imageRequests.id, requestId), inArray(imageRequests.status, ['pending', 'failed'])))
       .returning()
     if (!row) throw new ImageRequestError(409, 'Diese Bildanfrage kann nicht mehr freigegeben werden.')
+    await db
+      .insert(imageRequestConfirmations)
+      .values({ id: randomUUID(), requestId, userId: user.id, confirmedAt: now })
     hits.push(now)
     minuteHits.set(user.id, hits)
     return row
@@ -240,8 +247,7 @@ export async function getImageRequest(id: string): Promise<Row | undefined> {
 /* ---------------------------------------------------------------- */
 
 function failureText(err: unknown): string {
-  if (err instanceof MagnificError)
-    return ERROR_TEXT[err.code] + (err.submitted && err.code !== 'failed' ? COST_NOTE : '')
+  if (err instanceof MagnificError) return ERROR_TEXT[err.code] + (err.submitted ? COST_NOTE : '')
   return GENERIC_ERROR
 }
 
@@ -287,7 +293,8 @@ async function runJob(row: Row, user: { id: string; name: string }): Promise<voi
   }
 }
 
-/** Boot: nothing is running any more; never resend what may already have been billed. */
+/** Boot: nothing is running any more (assumes a single instance: with rolling deploys the
+ *  old process's live job would be marked failed while it still runs); never resend what may already have been billed. */
 export async function recoverInterruptedImageRequests(): Promise<number> {
   const rows = await db
     .update(imageRequests)
