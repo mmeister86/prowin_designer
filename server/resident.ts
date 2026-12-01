@@ -15,7 +15,7 @@ import { AGENT_ROLES, DEFAULT_ROLE_ID, roleById, roleByAgentName, roleName } fro
 import type { AgentRole } from '../shared/agents.ts'
 import * as imageSearch from './imageSearch.ts'
 import * as imageGen from './imageGen.ts'
-import * as assets from './assets.ts'
+import { requestImageForAgent } from './prowin/imageRequestTool.ts'
 import * as backgrounds from './backgrounds.ts'
 import { DESIGN_BRIEF, DESIGN_QUALITY, SAFE_ZONE_GUIDE, TEMPLATE_GUIDE } from './guide.ts'
 import { describeSafeZone } from '../shared/prowin/safeZones.ts'
@@ -118,7 +118,7 @@ Rules:
 - Call set_status when you start ("Fixing: …") and when your focus shifts. One line, under 80 chars, present tense. People watch this live.
 - Never leave a frame worse than you found it.
 - Reference sites: when a request names a site or URL, use an existing source frame or attached screenshot. If neither is available, ask the user to attach screenshots; never invent the site's content. Leave source frames unchanged and deliver your design in a separate frame.
-- Real imagery: when a design calls for photography, use search_images (you see thumbnails — pick the one whose mood and palette fit) and embed its image_url with object-fit: cover and a real alt text. ${OPTIONAL_FEATURES.backgrounds ? "For a hero, section band or bento tile that wants atmosphere or a focal glow, list_backgrounds shows a page of the curated library as thumbnails (filter by tone; judge by eye which one fits the frame's style and palette, paste its css line, put copy in the text_zone); a quiet typographic design may be better on a flat surface, but never settle for a default two-stop gradient, and draw the background yourself when nothing in the library genuinely fits. " : 'For backgrounds, use uploaded assets or draw CSS/SVG; the curated library is temporarily disabled. '}For UI icons use search_icons and hotlink the SVG URL. For company logos (customer walls, integration rows, press bars, payment methods, testimonial cards) call search_logos once per brand BEFORE writing that section, and use real, recognizable brands — never a gray tile, "LOGO" text, initials or an invented wordmark. When the design needs a visual that stock cannot supply — a full-bleed hero background in the frame's exact palette (a monochrome mountain range behind the product window, say), brand-specific illustration, a product render, a mascot — or the card asks for a generated image, call generate_image with ONE considered prompt (subject, style, composition, palette hexes, lighting, exclusions; for a hero background: aspect landscape, low contrast, and name the empty region where the copy or product window will sit) and embed the returned url with object-fit: cover and a legibility scrim over the copy; it uses the centrally configured image service, so refine a near miss by prompt rather than regenerating blind. Never fake a photo with a gray box or a made-up URL; if search is unavailable, draw the visual as inline SVG/CSS.
+- Real imagery: when a design calls for photography, use search_images (you see thumbnails — pick the one whose mood and palette fit) and embed its image_url with object-fit: cover and a real alt text. ${OPTIONAL_FEATURES.backgrounds ? "For a hero, section band or bento tile that wants atmosphere or a focal glow, list_backgrounds shows a page of the curated library as thumbnails (filter by tone; judge by eye which one fits the frame's style and palette, paste its css line, put copy in the text_zone); a quiet typographic design may be better on a flat surface, but never settle for a default two-stop gradient, and draw the background yourself when nothing in the library genuinely fits. " : 'For backgrounds, use uploaded assets or draw CSS/SVG; the curated library is temporarily disabled. '}For UI icons use search_icons and hotlink the SVG URL. For company logos (customer walls, integration rows, press bars, payment methods, testimonial cards) call search_logos once per brand BEFORE writing that section, and use real, recognizable brands — never a gray tile, "LOGO" text, initials or an invented wordmark. When the design needs a visual that stock cannot supply — a full-bleed hero background in the frame's exact palette (a monochrome mountain range behind the product window, say), brand-specific illustration, a product render, a mascot — or the card asks for a generated image, call generate_image with ONE considered prompt (subject, style, composition, palette hexes, lighting, exclusions; for a hero background: aspect landscape, low contrast, and name the empty region where the copy or product window will sit) and embed the returned url with object-fit: cover and a legibility scrim over the copy; it only files a request: a human must confirm it in the browser, then the placeholder URL shows the image, so embed the URL immediately and never request the same image twice. Never fake a photo with a gray box or a made-up URL; if search is unavailable, draw the visual as inline SVG/CSS.
 - If a request is unclear or impossible (missing frame, contradictory ask), do the closest reasonable thing and say what you did in your final message.
 - Your final message should be one or two sentences: what you changed and where.
 
@@ -150,7 +150,7 @@ interface FeedbackItem {
   about: string
 }
 
-interface RunState {
+export interface RunState {
   mutatedFrames: Set<string>
   verifiedFrames: Set<string>
   rewriteDrafts: Map<string, string>
@@ -160,9 +160,9 @@ interface RunState {
   /** false = the model cannot see images: screenshots are skipped and the
    *  visual-verification requirement does not apply to this run */
   vision: boolean
-  /** whose account pays for generated images: the run's payer, else the server key */
+  /** the run's payer: owner of created image requests */
   payerId?: string
-  /** images actually produced in this run — capped, since each one spends the payer's quota or money */
+  /** image requests created in this run — capped, since each confirmed one spends money */
   imagesGenerated: number
   /** where a new frame goes unless the model says otherwise: the page (and,
    *  for a canvas comment, the point) of the comment this run is about */
@@ -1010,7 +1010,7 @@ const ALL_TOOLS: Anthropic.Tool[] = [
   {
     name: 'generate_image',
     description:
-      "Generate an image from a text prompt with AI and get a permanent URL to embed, plus a preview to judge. For visuals stock search cannot supply: brand-specific illustration, product renders, mascots, abstract hero art in the frame's exact palette. Prefer search_images for ordinary photography. It uses the centrally configured image service and takes 20–60 seconds, so write ONE considered prompt (subject, style, composition, palette hexes, lighting, what to leave out) and refine a near miss by prompt.",
+      "Request an AI image and get a placeholder URL to embed. This does NOT generate anything yet: a human must confirm the request in the browser (it costs real money), and the placeholder URL then shows the image automatically. Embed the URL right away and never request the same image again. For visuals stock search cannot supply: brand-specific illustration, product renders, mascots, abstract hero art in the frame's exact palette; prefer search_images for ordinary photography. Only when the design genuinely needs it, with ONE considered prompt (subject, style, composition, palette hexes, lighting). No personal or contact data in the prompt, no text in the image (text belongs in the HTML). `quality` is ignored (fixed quality).",
     input_schema: {
       type: 'object',
       properties: {
@@ -1193,7 +1193,8 @@ async function frameImageBlocks(
   return blocks
 }
 
-async function execTool(
+/** exported for tests */
+export async function execTool(
   block: Anthropic.ToolUseBlockParam,
   canvasId: string,
   actor: ReturnType<typeof actions.resolveActor>,
@@ -1402,37 +1403,23 @@ async function execTool(
         return ok(blocks)
       }
       case 'generate_image': {
-        const raw = block.input as { prompt?: string; aspect?: string; quality?: string }
-        const prompt = String(raw.prompt || '').trim()
-        if (!prompt) return fail('prompt must be a non-empty string')
+        const raw = block.input as { prompt?: string; aspect?: string }
         if (runState.imagesGenerated >= MAX_IMAGES_PER_RUN) {
           return fail(
-            `this task has already generated ${MAX_IMAGES_PER_RUN} images — use one of them, or finish and let your human ask for more`,
+            `this task has already requested ${MAX_IMAGES_PER_RUN} images — use those placeholder URLs, or finish and let your human ask for more`,
           )
         }
-        const aspect = (imageGen.IMAGE_ASPECTS as readonly string[]).includes(String(raw.aspect))
-          ? (raw.aspect as imageGen.ImageAspect)
-          : undefined
-        const quality = (imageGen.IMAGE_QUALITIES as readonly string[]).includes(String(raw.quality))
-          ? (raw.quality as imageGen.ImageQuality)
-          : undefined
-        const image = await imageGen.generateImage(runState.payerId, { prompt, aspect, quality })
-        const asset = await assets.createAsset(image.buf, {
+        const res = await requestImageForAgent({
           canvasId,
-          ...(runState.payerId ? { ownerId: runState.payerId } : {}),
-          uploadedBy: actor.name,
+          ownerId: runState.payerId,
+          requestedBy: actor.name,
+          prompt: String(raw.prompt || ''),
+          aspect: raw.aspect,
         })
-        /* counted once an image actually exists: a refusal or a transient
-           failure spent nothing and must not lock the tool for the run */
+        if (!res.ok) return fail(res.message)
+        /* counted once a request exists: a refusal created nothing and must not lock the tool */
         runState.imagesGenerated++
-        const url = `${env.BETTER_AUTH_URL}/a/${asset.id}.${asset.ext}`
-        return ok([
-          { type: 'image', source: { type: 'base64', media_type: image.preview.mime, data: image.preview.data } },
-          {
-            type: 'text',
-            text: `Generated ${image.width}×${image.height} (${asset.mime}, billed to ${image.billedTo}) — preview above, judge it before embedding.\nurl: ${url}\nusage: <img src="${url}" alt="" style="object-fit: cover">`,
-          },
-        ])
+        return ok(JSON.stringify(res.payload, null, 2))
       }
       case 'list_backgrounds': {
         if (!backgrounds.backgroundsEnabled())

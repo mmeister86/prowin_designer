@@ -24,6 +24,7 @@ import { ESCAPED_HTML_NOTE, looksEscapedHtml } from './escapedHtml.ts'
 import * as assets from './assets.ts'
 import * as imageSearch from './imageSearch.ts'
 import * as imageGen from './imageGen.ts'
+import { requestImageForAgent } from './prowin/imageRequestTool.ts'
 import * as backgrounds from './backgrounds.ts'
 import { extensions, type McpToolHelpers } from './extensions.ts'
 import { mentionedRole } from '../shared/agents.ts'
@@ -42,7 +43,7 @@ You MUST call get_guide({ topic: "doop-instructions" }) once before using other 
 - Review: after every create or significant edit you MUST call get_frame_screenshot and fix what looks wrong before moving on.
 - Small edits: edit_frame_html (exact find/replace — the change morphs into the rendered frame in place). Full redesigns: set_frame_html or a new stream. Rename/move/resize: update_frame.
 - History: every replace and stream files the design it overwrote. list_frame_versions shows a frame's earlier states; restore_frame_version brings one back (HTML and size) when a human asks for the previous version or your rework turned out worse.
-- Images: real imagery makes designs. search_images finds stock photos (you SEE thumbnails and pick), search_icons finds 200k+ UI icons as hotlinkable SVGs, search_logos finds real company logos by brand name or domain — call it once per brand BEFORE writing any logo wall, integration row, press bar or testimonial, and never ship a placeholder tile, "LOGO" text or an invented wordmark in its place, ${OPTIONAL_FEATURES.backgrounds ? 'list_backgrounds shows a page of curated hero/section/bento backgrounds (glows, grainy meshes, aurora, painterly scenes) as thumbnails — browse it when a section wants atmosphere rather than defaulting to a flat CSS gradient, judge by eye whether one fits the frame, and draw your own when none does, ' : ''}upload_asset stores your own file (remote file → source_url; local file → local_file=true, returns a curl command) and returns a permanent URL. generate_image makes a new image from a prompt (a full-bleed hero background in the frame's exact palette, illustration, a product render, brand-specific hero art that stock cannot supply) and stores it as a permanent asset — reach for it when search_images cannot deliver the exact visual, or when the human asks for a generated image; it costs the human money or quota, so one considered prompt beats five drafts. Never inline images as data: URIs.
+- Images: real imagery makes designs. search_images finds stock photos (you SEE thumbnails and pick), search_icons finds 200k+ UI icons as hotlinkable SVGs, search_logos finds real company logos by brand name or domain — call it once per brand BEFORE writing any logo wall, integration row, press bar or testimonial, and never ship a placeholder tile, "LOGO" text or an invented wordmark in its place, ${OPTIONAL_FEATURES.backgrounds ? 'list_backgrounds shows a page of curated hero/section/bento backgrounds (glows, grainy meshes, aurora, painterly scenes) as thumbnails — browse it when a section wants atmosphere rather than defaulting to a flat CSS gradient, judge by eye whether one fits the frame, and draw your own when none does, ' : ''}upload_asset stores your own file (remote file → source_url; local file → local_file=true, returns a curl command) and returns a permanent URL. generate_image requests a new image from a prompt (a full-bleed hero background in the frame's exact palette, illustration, a product render, brand-specific hero art that stock cannot supply) — it only files a request and returns a placeholder URL; a human must confirm it in the browser before anything is generated, so embed the returned URL right away and never request the same image again. Reach for it when search_images cannot deliver the exact visual, or when the human asks for a generated image; it costs real money, so one considered prompt beats five drafts. Never inline images as data: URIs.
 - Websites: when a request names an existing site or URL, use your own browser or web tool and work only from content you actually observe; if that is unavailable, ask the user for screenshots or an HTML export rather than inventing content.
 ${extensionGuideLines()}- Feedback: humans reply to your tasks; their notes arrive inside your tool results as HUMAN FEEDBACK blocks — address them before continuing.
 - Comments: call get_comments to read comments and replies on a canvas — pinned to an element inside a frame, or to a point on the canvas (pageId, x, y) — optionally filtered by frame; reply_to_comment answers a thread and resolve_comment closes it. Reading does not claim feedback or comments. A reply that @mentions a resident role is metered like a comment left in the browser.
@@ -1054,68 +1055,42 @@ export function buildMcpServer(owner?: string, ownerId?: string): McpServer {
   server.registerTool(
     'generate_image',
     {
-      title: 'Generate an image with AI',
+      title: 'Request an AI image (needs human confirmation)',
       description:
-        "Generate an image from a text prompt and store it as a permanent asset on this origin — returns the URL to embed plus a preview you can look at. Use it for visuals stock search cannot supply: brand-specific illustration, a product render, a mascot, abstract hero art in the frame's exact palette. Prefer search_images for ordinary photography. It uses the configured server provider and its budget, so write ONE considered prompt: subject, style, composition, palette hexes, lighting, what to leave out. Generation takes 20–60 seconds. ONLY generate when the design genuinely needs it or the human asked.",
+        "Request an AI-generated image for a visual stock search cannot supply (brand-specific illustration, product render, mascot, hero art in the frame's palette). This does NOT generate anything yet: it files a request and returns a placeholder URL. A human must confirm it in the browser; only then is the image created (it costs real money), and the placeholder URL starts showing it automatically. Embed the returned URL right away and never request the same image again. Only ask when the design genuinely needs it: ONE considered prompt (subject, style, composition, palette hexes, lighting). No personal or contact data in the prompt, and no text in the image (put text in the HTML). `quality` is ignored (fixed quality). Prefer search_images for ordinary photography.",
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
       inputSchema: {
         prompt: z.string().describe('What to draw: subject, style, composition, palette, lighting, mood'),
         aspect: z
           .enum(imageGen.IMAGE_ASPECTS)
           .optional()
-          .describe('square 1024×1024 (default), landscape 1536×1024, portrait 1024×1536 — match the slot'),
-        quality: z.enum(imageGen.IMAGE_QUALITIES).optional().describe('low is fast and cheap; default medium'),
+          .describe('square (default), landscape or portrait — match the slot'),
+        quality: z.enum(imageGen.IMAGE_QUALITIES).optional().describe('Ignored: the quality is fixed'),
         canvas_id: z.string().describe('The canvas this image belongs to'),
         agent_name: agentName,
       },
     },
-    async ({ prompt, aspect, quality, canvas_id, agent_name }) => {
+    async ({ prompt, aspect, canvas_id, agent_name }) => {
       if (!canvasFor(canvas_id)) return noCanvas(canvas_id)
       const now = Date.now()
       const limitKey = ownerId ?? agent_name
       const hits = (generateHits.get(limitKey) ?? []).filter((t) => now - t < 60_000)
-      if (hits.length >= GENERATIONS_PER_MIN) return err('image generation rate limit — wait a minute')
-      hits.push(now)
-      generateHits.set(limitKey, hits)
+      if (hits.length >= GENERATIONS_PER_MIN) return err('image request rate limit — wait a minute')
       try {
-        const image = await imageGen.generateImage(ownerId, { prompt, aspect, quality })
-        const asset = await assets.createAsset(image.buf, { canvasId: canvas_id, ownerId, uploadedBy: agent_name })
-        const url = `${env.BETTER_AUTH_URL}/a/${asset.id}.${asset.ext}`
-        capture(ownerId ?? agent_name, 'image_generated', {
-          canvas_id,
+        const res = await requestImageForAgent({
+          canvasId: canvas_id,
+          ownerId,
+          requestedBy: agent_name,
+          prompt,
           aspect,
-          quality,
-          billed_to: image.billedTo,
         })
-        const result = {
-          content: [
-            {
-              type: 'text' as const,
-              text: JSON.stringify(
-                {
-                  ok: true,
-                  url,
-                  width: image.width,
-                  height: image.height,
-                  mime: asset.mime,
-                  size_bytes: asset.size,
-                  billed_to: image.billedTo,
-                  usage: `<img src="${url}" alt="" style="object-fit: cover">`,
-                },
-                null,
-                2,
-              ),
-            },
-            { type: 'image' as const, data: image.preview.data, mimeType: image.preview.mime },
-            {
-              type: 'text' as const,
-              text: 'Preview above — judge it before embedding. If it misses, refine the prompt (say what was wrong) rather than regenerating blind. The URL is permanent and safe to reference in any frame.',
-            },
-          ],
-        }
+        if (!res.ok) return err(res.message)
+        hits.push(now)
+        generateHits.set(limitKey, hits)
+        const result = { content: [{ type: 'text' as const, text: JSON.stringify(res.payload, null, 2) }] }
         return withFeedback(result, canvas_id, actorFrom(agent_name))
       } catch (e) {
-        return err(e instanceof Error ? e.message : 'image generation failed')
+        return err(e instanceof Error ? e.message : 'image request failed')
       }
     },
   )
