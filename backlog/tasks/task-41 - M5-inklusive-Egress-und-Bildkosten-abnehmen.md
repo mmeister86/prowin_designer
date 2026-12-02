@@ -4,7 +4,7 @@ title: M5 inklusive Egress und Bildkosten abnehmen
 status: In Progress
 assignee: []
 created_date: '2026-10-23T09:52:00Z'
-updated_date: '2026-12-01T20:30:00Z'
+updated_date: '2026-12-02T12:00:00Z'
 labels:
   - prowin
   - implementation
@@ -33,7 +33,7 @@ Quellen: Umsetzung §§ 7.6, 11, 14 (M5)
 
 <!-- AC:BEGIN -->
 
-- [ ] #1 Ein bestätigter Bildlauf erzeugt ein nutzbares Asset; ohne Bestätigung gibt es keinen kostenpflichtigen Request.
+- [x] #1 Ein bestätigter Bildlauf erzeugt ein nutzbares Asset; ohne Bestätigung gibt es keinen kostenpflichtigen Request.
 - [x] #2 Egress-Test umfasst die verifizierten Magnific-Hosts und blockiert frühere Bildprovider.
 - [ ] #3 PII-Filter, Timeout, Rate Limit und Kostenkontrolle sind mit belegten Ergebnissen geprüft.
 
@@ -47,4 +47,7 @@ AC1 NICHT abgehakt: „ohne Bestätigung kein Request“ ist simuliert belegt, a
 AC2 abgehakt (Testprozess-Egress; Ergebnis-Host nicht abgedeckt, nicht Produktionsfirewall).
 AC3 NICHT abgehakt: PII-Filter, Timeout, Pro-Minute-Limit und zählbasierte Tages-/Personenlimits sind getestet (simuliert); creditbasierte Kostenkontrolle ist durch TASK-84 blockiert (Creditpreis für medium/1k unbekannt).
 Blocker beim Nutzer: Freigabe und Ausführung des Live-Laufs; Versand der Anfrage für TASK-84.
+2026-12-02: Bezahlter Live-Lauf (ein Lauf, vom Nutzer freigegeben, lokale Dev-Instanz) ausgeführt; Nachweis docs/prowin/evidence/magnific-live-2026-12-02.json, Matrix docs/prowin/m5-abnahme.md. Agent-Anfrage blieb pending (Platzhalter, kein Magnific-Aufruf), ein Klick auf Generieren (202), completed nach ca. 39 s, WebP 1024x1024 (1:1, 142.432 Byte), Frame aktualisierte sich ohne Neuladen. AC1 abgehakt.
+AC3 bleibt offen: PII-Kontextfilter live bestätigt (Name/Telefon über Canvas-Kontext entfernt; Freitextname ohne Kontext bleibt, Restfragment „for, call.“ kosmetisch), zählbasierte Limits getestet; es fehlt nur der creditbasierte Kostenbeleg (Credit-Differenz, TASK-84 AC1). Nicht beobachtet: Ergebnis-Host (E-7).
+Beim Lauf behoben: Vite-Dev-Proxy ohne /ir/ (f2448b86); veralteter KI-Hinweis im Onboarding.
 <!-- SECTION:NOTES:END -->

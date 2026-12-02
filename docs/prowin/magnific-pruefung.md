@@ -42,6 +42,8 @@
 
 **Live beobachtet (09.11.2026):** ein POST und sieben GET-Statusabfragen, alle HTTP 200; gültige Authentifizierung, dokumentierter Antwortumschlag und Statusfolge `CREATED → IN_PROGRESS → COMPLETED`; genau eine HTTPS-Ergebnis-URL laut API-Antwort. [Bereinigter Nachweis](evidence/magnific-live-2026-11-09.json).
 
+**Live beobachtet, integriert (02.12.2026):** ein freigegebener Lauf über die integrierte Pipeline: Klick bis fertiges Bild ca. 39 s, Ergebnis WebP 1024×1024 (1:1, 142.432 Byte) ohne Text, Logos oder Personen. Credit-Differenz und Ergebnis-Host nicht erfasst. [Bereinigter Nachweis](evidence/magnific-live-2026-12-02.json).
+
 **Nicht beobachtet:** exakte Laufzeit, Bildinhalt/Dateimaße, Ergebnis-URL-Host/Lebensdauer, Kontingentverhalten, Rate-Limit-Antwort, tatsächliche Creditbuchung. Das Bild wurde nicht heruntergeladen. Limits und Fehlerfälle bleiben Dokumentations-/Mock-Evidenz, keine Live-Last- oder Fehlerprüfung.
 
 ## 4. Limits
@@ -148,17 +150,17 @@ Grenzen des Laufs:
 
 ## 10. Offene Punkte
 
-| Punkt                                              | Status                                                                   |
-| -------------------------------------------------- | ------------------------------------------------------------------------ |
-| Live-Auth und Statusfolge                          | belegt durch einen kontrollierten Lauf am 09.11.2026                     |
-| Exakte Latenz, Bilddownload und Dateimaße          | nicht geprüft                                                            |
-| Exakter Preis `quality: medium` / `1k`             | blockiert (nicht gelistet)                                               |
-| Preis/Cap-Bestätigung im Account                   | Cap vom Nutzer bestätigt; Preis/Betrag/Abbuchung nicht unabhängig belegt |
-| Output-Rechte für reine API-Kunden                 | offen (AI-Products-Verweis, Abonnentenbegriff unklar)                    |
-| Attribution „Powered by Magnific“ konkret für doop | offen (API Terms §7.1)                                                   |
-| DPA, Subprozessoren, Regionen, Retention           | nicht öffentlich gefunden                                                |
-| Brand Kit / Q5                                     | offen; Fallback `DESIGN-prowin.md` §7                                    |
-| AC1                                                | Doku und kontrollierter Live-Lauf belegt; Limits/Fehler nur Doku/Mock    |
-| AC3                                                | Kenntnisstand dokumentiert; fehlende Belege in TASK-84                   |
+| Punkt                                              | Status                                                                                  |
+| -------------------------------------------------- | --------------------------------------------------------------------------------------- |
+| Live-Auth und Statusfolge                          | belegt durch einen kontrollierten Lauf am 09.11.2026                                    |
+| Exakte Latenz, Bilddownload und Dateimaße          | einmal beobachtet am 02.12.2026 (ca. 39 s, 1024×1024 WebP); Ergebnis-Host nicht erfasst |
+| Exakter Preis `quality: medium` / `1k`             | blockiert (nicht gelistet)                                                              |
+| Preis/Cap-Bestätigung im Account                   | Cap vom Nutzer bestätigt; Preis/Betrag/Abbuchung nicht unabhängig belegt                |
+| Output-Rechte für reine API-Kunden                 | offen (AI-Products-Verweis, Abonnentenbegriff unklar)                                   |
+| Attribution „Powered by Magnific“ konkret für doop | offen (API Terms §7.1)                                                                  |
+| DPA, Subprozessoren, Regionen, Retention           | nicht öffentlich gefunden                                                               |
+| Brand Kit / Q5                                     | offen; Fallback `DESIGN-prowin.md` §7                                                   |
+| AC1                                                | Doku und kontrollierter Live-Lauf belegt; Limits/Fehler nur Doku/Mock                   |
+| AC3                                                | Kenntnisstand dokumentiert; fehlende Belege in TASK-84                                  |
 
 Kein TASK-39-Adapter, keine Stock-Entscheidung und keine Runtime-Änderung in diesem Schritt.

@@ -1,0 +1,51 @@
+{
+  "ok": true,
+  "mode": "live-integrated",
+  "classification": "live-observation",
+  "date": "2026-12-02",
+  "description": "Ein bezahlter, vom Nutzer freigegebener Lauf ueber die integrierte Pipeline (lokale Dev-Instanz, frische PGlite-Datenbank). Bereinigt: kein Key, keine Ergebnis-URL, keine IDs.",
+  "setup": {
+    "instance": "lokales bun run dev im Worktree",
+    "env": {
+      "MAGNIFIC_API_KEY": "gesetzt (privat bereitgestellt, nicht protokolliert)",
+      "REQUIRE_EMAIL_VERIFICATION": "false",
+      "IMAGE_GENERATIONS_PER_DAY": 1,
+      "IMAGE_GENERATIONS_PER_USER_PER_DAY": 1,
+      "boardGuardKeys": "ungesetzt"
+    },
+    "account": "Testperson als Creator",
+    "canvas": "Testarbeitsflaeche mit Frame, der ein Kontaktfeld (data-od-role=contact) enthaelt"
+  },
+  "flow": {
+    "agentRequest": "MCP-Client mit Agent-Key rief generate_image (aspect square) auf; Antwort pending_confirmation mit /ir/<id>-URL; /ir/<id> lieferte 200 image/svg+xml (Platzhalter); vor der Freigabe kein Magnific-Aufruf",
+    "frameEmbed": "Agent bettete die /ir/-URL per set_frame_html in den Frame ein",
+    "confirmation": "Ein Klick auf Generieren im Panel Bildanfragen im Browser; POST .../confirm lieferte 202; kein zweiter Klick",
+    "completion": "Status completed nach ca. 38,9 s (Klick bis Anzeige Bild-URL kopieren)",
+    "delivery": "GET /ir/<id> -> 302 -> GET /a/<assetId>.webp -> 200; der Frame zeigte das Bild ohne manuelles Neuladen"
+  },
+  "piiObservation": {
+    "firstRequestWithoutContactField": {
+      "input": "fiktiver Name und fiktive Telefonnummer im Prompt",
+      "stored": "Telefonnummer entfernt; Freitextname blieb erhalten (dokumentierte Grenze: dem Canvas unbekannte Namen werden nicht erkannt); Restfragment 'for, call.' sichtbar",
+      "outcome": "Anfrage verworfen, nicht freigegeben, keine Kosten"
+    },
+    "secondRequestWithContactField": {
+      "outcome": "Name und Telefonnummer wurden ueber den Canvas-Kontext aus dem gesendeten Prompt entfernt; Suffix 'no text, no letters, no logos, no watermarks' stand zuletzt; Restfragment 'for, call.' bleibt als kosmetische Einschraenkung"
+    }
+  },
+  "result": {
+    "format": "WebP",
+    "width": 1024,
+    "height": 1024,
+    "bytes": 142432,
+    "aspectRatio": "1:1",
+    "visualCheck": "warme Kueche mit Holzarbeitsplatte, Pflanzen, Fenster; kein Text, keine Buchstaben, keine Logos, keine Wasserzeichen, keine Personen"
+  },
+  "alsoFixed": "Vite-Dev-Proxy fehlte /ir/ (Commit f2448b86)",
+  "notObserved": [
+    "Credit-Stand vorher/nachher (Dashboard-Zugriff liegt beim Nutzer) -> TASK-84 AC1",
+    "Host der Ergebnis-URL (bewusst nicht protokolliert) -> E-7 bleibt offen",
+    "Dateigroesse des Originals vor der WebP-Umwandlung",
+    "Preis pro Bild, Output-Rechte, Attribution, DPA, Regionen, Retention"
+  ]
+}
