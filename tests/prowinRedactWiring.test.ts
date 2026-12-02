@@ -782,7 +782,7 @@ describe('onboarding privacy notice', () => {
       const html = renderToStaticMarkup(createElement(Onboarding, { canvasId: 'privacy-notice' }))
       expect(html).toContain('erkannte Textdaten')
       expect(html).toContain('Kontaktdaten in Bildern werden nicht automatisch entfernt')
-      expect(html).toContain('Namen und Postanschriften werden nicht erkannt')
+      expect(html).toContain('Namen Dritter im Freitext können unerkannt bleiben')
     } finally {
       localStorage.removeItem('doop:onboarding')
       vi.unstubAllGlobals()
