@@ -1,6 +1,7 @@
 import type { BillingInterval, WorkspaceStatus } from './billing.ts'
 import type { FormatPresetId } from './prowin/formats.ts'
 import type { Insets } from './prowin/formats.ts'
+import type { ImageRequest } from './prowin/imageRequests.ts'
 
 export interface Frame {
   id: string
@@ -535,6 +536,8 @@ export type ServerMessage =
   | { type: 'proposal'; proposal: MemoryProposal }
   | { type: 'canvas:deleted' }
   | { type: 'activity'; item: ActivityItem }
+  /** an image request was created or changed status (shared/prowin/imageRequests.ts) */
+  | { type: 'image_request'; request: ImageRequest }
 
 export const CURSOR_PALETTE = [
   '#2743EE', // cursor blue — the brand accent leads

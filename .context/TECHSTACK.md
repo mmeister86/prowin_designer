@@ -203,8 +203,17 @@ the OSS journal skips it while retaining the shared migration tags and timestamp
 Private model accounts are removed; the authenticated legacy API returns 410 and migration 0039
 drops their credentials. The default server provider is Requesty EU. Creator/Admin Local Agent
 execution remains a separate opt-in with current role and canvas checks. Explicit legacy server
-providers and server image models remain pending the later boot-guard/egress and Magnific work;
-M1 acceptance does not certify exclusive EU egress or native client distribution.
+providers remain pending the later boot-guard/egress work; server image models were replaced by
+Magnific One in M5; M1 acceptance does not certify exclusive EU egress or native client distribution.
+Image path (M5): Magnific One is the only image model (`IMAGE_MODELS`, `server/prowin/magnific.ts`,
+fixed `quality`/`medium`/`1k`, one POST per confirmation, 3 s polling). `generate_image` (MCP and
+Resident) only files an image request (`server/prowin/imageRequests.ts`, table `image_requests`,
+append-only `image_request_confirmations`, migration 0043); a signed-in person confirms it through
+the browser-session-only route, after the PII filter (`imagePrompt.ts`) and the count-based limits
+`IMAGE_GENERATIONS_PER_DAY` / `IMAGE_GENERATIONS_PER_USER_PER_DAY` / `MCP_GENERATIONS_PER_MIN`.
+The stable `/ir/<id>` URL shows a placeholder until the asset exists. The AI-egress test fixture
+allows exactly the Magnific One POST and task-GET URLs; the result download host is unverified and
+outside it. Single-instance assumptions and open evidence: `docs/prowin/m5-abnahme.md`.
 Resident credential and unavailable-policy failures pause work with a fixed administrator hint;
 upstream diagnostics stay out of the visible task failure. `tests/requestyResident.test.ts`
 exercises both HTTP error classes through the real resident loop with a simulated upstream.

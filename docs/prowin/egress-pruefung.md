@@ -1,7 +1,9 @@
 # KI-/Analytics-Egress – TASK-22
 
 **Umfang: nur KI und Analytics.** Bild-/Icon-/Logosuche bleibt unverändert.
-Magnific und Stripe werden mit dieser Prüfung **nicht aktiviert**.
+Magnific und Stripe wurden mit dieser Prüfung (TASK-22) **nicht aktiviert**.
+**Nachtrag M5 (01.12.2026):** Der Testzaun erlaubt jetzt zusätzlich genau die zwei Magnific-One-Ziele,
+siehe Abschnitt „M5-Erweiterung: Magnific One“ unten.
 
 **Stand: 27.10.2026.** Implementierung und technische Prüfung abgeschlossen.
 Der Nutzer hat TASK-21 und TASK-22 ausdrücklich abgenommen und auf **Done** setzen
@@ -37,7 +39,7 @@ davon, ob Resident oder Distiller den Transportfehler abgefangen haben.
 - Abgelehnte Pfade werden als `[blocked]` protokolliert, damit auch Secrets im Pfad nicht erscheinen.
 - Globale Requesty-Route, falsche Protokolle/Pfade/Ports, täuschende Subdomains,
   direkte Modellhosts und PostHog werden vor dem Transport abgelehnt.
-- Magnific/Freepik und Stripe sind im aktuellen KI-Test ebenfalls nicht freigegeben.
+- Freepik, alle anderen Magnific-Pfade und Stripe sind im KI-Test nicht freigegeben (Magnific One seit M5 siehe unten).
 - **Chromium ist verpflichtend:** Kein stilles Überspringen des M2-Smokes.
 
 ## Prüfstand
@@ -66,12 +68,33 @@ verwendet. `egressJournal.test.ts` simuliert ein frisches System ohne Elternordn
 prüft das Anlegen und getrennte Verzeichnisse pro Aufruf. Vor der Korrektur trat
 reproduzierbar `ENOENT` auf; danach bestanden Regression und Gesamtsuite.
 
+## M5-Erweiterung: Magnific One (TASK-41, 01.12.2026)
+
+`tests/fixtures/ai-egress.mjs` erlaubt zusätzlich **genau**
+
+- `POST https://api.magnific.com/v1/ai/magnific-one` und
+- `GET https://api.magnific.com/v1/ai/magnific-one/<task-uuid>` (UUID-Muster),
+
+jeweils mit `redirect: 'error'`. Verglichen wird die vollständige URL: Query, Fragment, Userinfo,
+abweichende Ports (ein ausdrückliches `:443` und Großschreibung des Hosts werden zur erlaubten URL normalisiert), `http:`, andere Pfade (auch unter `api.magnific.com`), täuschende Hosts und falsche Methoden
+bleiben blockiert; ebenso `api.openai.com`, `generativelanguage.googleapis.com`,
+`ark.ap-southeast.bytepluses.com` und `api.freepik.com`. Das Journalformat ist unverändert
+(`origin`, `pathname` oder `[blocked]`, `allowed`). Belege: `tests/aiEgress.test.ts` (47 Tests) und
+`tests/m5Acceptance.test.ts`, das die echte Kette Agent-Anfrage, Freigabe, `generateImage`,
+`generateWithMagnific` mit dem Journal um einen **simulierten** Magnific-Transport prüft.
+
+**Lücke (E-7):** Der Host der Ergebnis-URL ist nie beobachtet worden (der Live-Lauf vom 09.11.2026
+lud nichts herunter). Der Ergebnis-Download läuft über `fetchRemote` (SSRF-Schutz) und liegt
+**außerhalb** der KI-Allowlist; er sendet keine Nutzerdaten. Im Abnahmetest ist er bewusst gestubbt.
+Auch das ist wie oben nur eine Prozessgrenze des Tests, keine Produktionsfirewall.
+
 ## Reproduzieren
 
 Voraussetzungen: installierte Projektabhängigkeiten und ausführbares Chromium;
 bei Bedarf `CHROME_PATH` setzen. Alle Zugangsdaten der Tests sind synthetisch.
 
 ```bash
+bun run test -- tests/m5Acceptance.test.ts
 bun run test -- tests/egressJournal.test.ts tests/bootGuard.test.ts tests/env.test.ts tests/aiEgress.test.ts tests/requestyResident.test.ts tests/requestyDistill.test.ts tests/requestyProvider.test.ts tests/prowinRedactWiring.test.ts tests/localQueueAdmission.test.ts --maxWorkers=2
 bun run test -- --maxWorkers=4
 bun run typecheck
@@ -109,4 +132,4 @@ bun run doc-lint
 - **Keine vollständige Netzwerkmessung:** Node-HTTP(S), importiertes Undici, SDK-, SMTP- und Chromium-Verkehr werden durch `globalThis.fetch` nicht automatisch erfasst.
 - **Keine globale Host-Allowlist:** Suchdienste, Remote-Assets, Webhooks, S3, SMTP, Auth und Datenbankverbindungen bleiben außerhalb dieses Auftrags.
 - **Local Agent/MCP unverändert:** Eigene Agents behalten den bereits beschlossenen separaten Datenfluss.
-- **Spätere Freigaben:** Magnific nur im genehmigten Bildadapter und Stripe erst nach Aktivierung; entsprechende Egress-Prüfungen müssen dann ergänzt werden.
+- **Magnific:** seit M5 nur im Bildadapter und mit den zwei oben genannten Zielen; kein Nachweis über echte Verbindungen, Region oder den Ergebnis-Host. Stripe erst nach Aktivierung; die Egress-Prüfung muss dann ergänzt werden.

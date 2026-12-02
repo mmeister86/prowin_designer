@@ -3,17 +3,15 @@ import sharp from 'sharp'
 import { getImagePref } from './imagePrefs.ts'
 import { IMAGE_MODELS } from '../shared/modelMenu.ts'
 import type { ImageModelOption } from '../shared/modelMenu.ts'
-import { ModelAuthError, OPENAI_URL, readEventStream, responseError } from './openaiAgent.ts'
+import { generateWithMagnific, MagnificError } from './prowin/magnific.ts'
+import { buildMagnificPrompt, sanitizeImagePrompt, type PiiContext } from './prowin/imagePrompt.ts'
 
 /** Image generation uses only operator-configured server credentials.
  * Per-user image preferences select an available model, never a private key.
- * The planned Magnific migration is separate from BYO-account removal. */
+ * Magnific One is the only image model; the call itself lives in prowin/magnific.ts. */
 
 /* the registry entry used when a user never picked one */
 const DEFAULT_IMAGE_MODEL = env.DOOP_IMAGE_MODEL
-/* text model for the server's hosted image tool */
-const ROUTER_MODEL = env.DOOP_IMAGE_ROUTER_MODEL
-const FETCH_TIMEOUT_MS = 5 * 60 * 1000
 const PREVIEW_PX = 512
 
 export const IMAGE_ASPECTS = ['square', 'landscape', 'portrait'] as const
@@ -21,17 +19,13 @@ export type ImageAspect = (typeof IMAGE_ASPECTS)[number]
 export const IMAGE_QUALITIES = ['low', 'medium', 'high'] as const
 export type ImageQuality = (typeof IMAGE_QUALITIES)[number]
 
-/* the sizes gpt-image accepts; one dimension is always 1024 */
-const SIZES: Record<ImageAspect, string> = {
-  square: '1024x1024',
-  landscape: '1536x1024',
-  portrait: '1024x1536',
-}
-
 export interface ImageRequest {
   prompt: string
   aspect?: ImageAspect
+  /** kept for compatibility; ignored — the Magnific configuration is fixed */
   quality?: ImageQuality
+  /** canvas texts and people names to filter out, on top of the always-on regex filter */
+  piiContext?: PiiContext
 }
 
 export interface GeneratedImage {
@@ -46,249 +40,27 @@ export interface GeneratedImage {
   billedTo: string
 }
 
-/** Something that can generate an image for a given payer, or the reason it cannot. */
-export type Generator =
-  | {
-      ok: true
-      label: string
-      /** set on server-key generators: the env var to blame when auth fails */
-      authHint?: string
-      run: (req: ImageRequest) => Promise<Buffer>
-    }
-  | { ok: false; reason: string }
-
 export function serverImageGenEnabled(): boolean {
-  return Boolean(env.OPENAI_API_KEY || env.GEMINI_API_KEY || env.ARK_API_KEY)
+  return Boolean(env.MAGNIFIC_API_KEY?.trim())
 }
 
-/* ---------------------------------------------------------------- */
-/* the Responses request                                            */
-/* ---------------------------------------------------------------- */
-
-const INSTRUCTIONS =
-  'You are an image generation service. Call the image_generation tool exactly once with the user prompt as given; do not rewrite, expand, soften or discuss it. Pass the required size through unchanged — the caller sized it for a specific slot in a design. Reply with nothing else.'
-
-/* gpt-image-2 on this path refuses `background: transparent` ("not supported
-   for this model"), so cut-outs are not offered: a design places the image in
-   a box or masks it with CSS. */
-function requestBody(routerModel: string, imageModel: string, req: ImageRequest) {
-  const size = SIZES[req.aspect ?? 'square']
-  /* the fronting model chooses the tool's arguments itself and will pick a
-     square for a mascot however the tool is configured, so the size is stated
-     in the prompt as well as on the tool */
-  const text = `${req.prompt}\n\nRequired size: ${size}`
-  return {
-    model: routerModel,
-    instructions: INSTRUCTIONS,
-    input: [{ type: 'message', role: 'user', content: [{ type: 'input_text', text }] }],
-    tools: [
-      {
-        type: 'image_generation',
-        model: imageModel,
-        size,
-        quality: req.quality ?? 'medium',
-        output_format: 'png',
-      },
-    ],
-    tool_choice: { type: 'image_generation' },
-    store: false,
-    stream: true,
-  }
-}
-
-async function generateViaResponses(url: string, headers: Record<string, string>, label: string, body: unknown) {
-  const res = await fetch(url, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', Accept: 'text/event-stream', ...headers },
-    body: JSON.stringify(body),
-    signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
-  })
-  if (!res.ok) throw await responseError(res, label)
-  const response = await readEventStream(res)
-  const call = (response.output ?? []).find((item) => item.type === 'image_generation_call')
-  if (!call) {
-    /* the router answered in prose instead of drawing — typically a policy
-       refusal, and the text says why */
-    const text = (response.output ?? [])
-      .flatMap((item) => item.content ?? [])
-      .map((part) => part.text || part.refusal || '')
-      .join(' ')
-      .trim()
-    throw new Error(text ? `${label} did not generate an image: ${text.slice(0, 300)}` : `${label} returned no image`)
-  }
-  if (!call.result) throw new Error(`${label} image generation ended with status "${call.status ?? 'unknown'}"`)
-  return Buffer.from(call.result, 'base64')
-}
-
-function apiKeyGenerator(apiKey: string, label: string, routerModel: string, imageModel: string): Generator {
-  return {
-    ok: true,
-    label,
-    ...(label === 'server' ? { authHint: 'OPENAI_API_KEY' } : {}),
-    run: (req) =>
-      generateViaResponses(
-        OPENAI_URL,
-        { Authorization: `Bearer ${apiKey}` },
-        label,
-        requestBody(routerModel, imageModel, req),
-      ),
-  }
-}
-
-/* ---------------------------------------------------------------- */
-/* Gemini (Nano Banana): generateContent with image output          */
-/* ---------------------------------------------------------------- */
-
-const GEMINI_MODELS_URL = env.GEMINI_MODELS_URL
-
-const GEMINI_ASPECTS: Record<ImageAspect, string> = {
-  square: '1:1',
-  landscape: '3:2',
-  portrait: '2:3',
-}
-
-interface GeminiImageResponse {
-  candidates?: { content?: { parts?: { text?: string; inlineData?: { data?: string } }[] } }[]
-}
-
-function geminiGenerator(apiKey: string, label: string, model: string): Generator {
-  return {
-    ok: true,
-    label,
-    ...(label === 'server' ? { authHint: 'GEMINI_API_KEY' } : {}),
-    run: async (req) => {
-      const res = await fetch(`${GEMINI_MODELS_URL}/${model}:generateContent`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
-        body: JSON.stringify({
-          contents: [{ parts: [{ text: req.prompt }] }],
-          generationConfig: {
-            responseModalities: ['TEXT', 'IMAGE'],
-            imageConfig: { aspectRatio: GEMINI_ASPECTS[req.aspect ?? 'square'] },
-          },
-        }),
-        signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
-      })
-      if (!res.ok) {
-        const err = await responseError(res, 'Gemini')
-        /* Gemini reports a bad key as a 400, which responseError reads as
-           generic — rewrite it to the auth class so the fix is "reconnect" */
-        if (/api key not valid/i.test(err.message))
-          throw new ModelAuthError('Gemini rejected the API key', { cause: err })
-        throw err
-      }
-      const body = (await res.json()) as GeminiImageResponse
-      const parts = body.candidates?.[0]?.content?.parts ?? []
-      const inline = parts.find((part) => part.inlineData?.data)?.inlineData?.data
-      if (!inline) {
-        /* the model answered in prose instead of drawing — typically a policy
-           refusal, and the text says why */
-        const text = parts
-          .map((part) => part.text || '')
-          .join(' ')
-          .trim()
-        throw new Error(text ? `Gemini did not generate an image: ${text.slice(0, 300)}` : 'Gemini returned no image')
-      }
-      return Buffer.from(inline, 'base64')
-    },
-  }
-}
-
-/* ---------------------------------------------------------------- */
-/* Seedream (BytePlus ModelArk): OpenAI-flavoured images endpoint   */
-/* ---------------------------------------------------------------- */
-
-const ARK_IMAGES_URL = env.ARK_IMAGES_URL
-
-/* Seedream takes explicit pixel sizes; these mirror the 1:1 / 3:2 / 2:3
-   aspects at a resolution comfortably inside its supported range */
-const ARK_SIZES: Record<ImageAspect, string> = {
-  square: '2048x2048',
-  landscape: '2304x1536',
-  portrait: '1536x2304',
-}
-
-interface ArkImageResponse {
-  error?: { message?: string }
-  data?: { b64_json?: string; url?: string }[]
-}
-
-function arkGenerator(apiKey: string, label: string, model: string): Generator {
-  return {
-    ok: true,
-    label,
-    ...(label === 'server' ? { authHint: 'ARK_API_KEY' } : {}),
-    run: async (req) => {
-      const res = await fetch(ARK_IMAGES_URL, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${apiKey}` },
-        body: JSON.stringify({
-          model,
-          prompt: req.prompt,
-          size: ARK_SIZES[req.aspect ?? 'square'],
-          response_format: 'b64_json',
-          watermark: false,
-        }),
-        signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
-      })
-      if (!res.ok) throw await responseError(res, 'Seedream')
-      const body = (await res.json()) as ArkImageResponse
-      const image = body.data?.[0]
-      if (image?.b64_json) return Buffer.from(image.b64_json, 'base64')
-      if (image?.url) {
-        /* some Ark deployments only return URLs — fetch through the SSRF
-           guard rather than trusting the host blindly */
-        const { fetchRemote } = await import('./assets.ts')
-        return fetchRemote(image.url)
-      }
-      const detail = body.error?.message
-      throw new Error(
-        detail ? `Seedream did not generate an image: ${detail.slice(0, 300)}` : 'Seedream returned no image',
-      )
-    },
-  }
-}
-
-/* ---------------------------------------------------------------- */
-/* which model, on whose credentials                                */
-/* ---------------------------------------------------------------- */
-
-const NO_GENERATOR =
-  'image generation is not configured on this server. Contact the administrator. Meanwhile draw the visual as inline SVG/CSS or use search_images.'
-
-function available(option: ImageModelOption): boolean {
-  switch (option.provider) {
-    case 'openai':
-      return Boolean(env.OPENAI_API_KEY)
-    case 'gemini':
-      return Boolean(env.GEMINI_API_KEY)
-    case 'ark':
-      return Boolean(env.ARK_API_KEY)
-  }
-}
-
-/** The registry entries this payer could actually run, for the Settings UI. */
+/** The registry entries the server could run, for the Settings UI. */
 export async function imageModelAvailability(
   payerId?: string,
 ): Promise<{ id: string; available: boolean; selected: boolean }[]> {
   const chosen = await chosenImageModel(payerId)
-  return IMAGE_MODELS.map((option) => ({
-    id: option.id,
-    available: available(option),
-    selected: chosen?.id === option.id,
-  }))
+  const available = serverImageGenEnabled()
+  return IMAGE_MODELS.map((option) => ({ id: option.id, available, selected: chosen.id === option.id }))
 }
 
 let warnedDefault = false
 
 /** The model a run will draw with: the user's pick, else the server default,
- *  else the first entry their credentials can run. */
-async function chosenImageModel(payerId: string | undefined): Promise<ImageModelOption | null> {
+ *  else the only registry entry. An old stored pick reads as no preference. */
+async function chosenImageModel(payerId: string | undefined): Promise<ImageModelOption> {
   const pref = payerId ? await getImagePref(payerId) : undefined
-  if (pref) {
-    const option = IMAGE_MODELS.find((entry) => entry.id === pref)
-    if (option) return option
-  }
+  const picked = pref ? IMAGE_MODELS.find((entry) => entry.id === pref) : undefined
+  if (picked) return picked
   const fallback = IMAGE_MODELS.find((entry) => entry.id === DEFAULT_IMAGE_MODEL)
   if (!fallback && !warnedDefault) {
     warnedDefault = true
@@ -296,49 +68,7 @@ async function chosenImageModel(payerId: string | undefined): Promise<ImageModel
       `[image-gen] DOOP_IMAGE_MODEL="${DEFAULT_IMAGE_MODEL}" is not on the image-model registry — ignoring it`,
     )
   }
-  if (fallback && available(fallback)) return fallback
-  return IMAGE_MODELS.find((entry) => available(entry)) ?? fallback ?? null
-}
-
-function providerGenerator(option: ImageModelOption): Generator {
-  switch (option.provider) {
-    case 'openai': {
-      const serverKey = env.OPENAI_API_KEY
-      if (serverKey) return apiKeyGenerator(serverKey, 'server', ROUTER_MODEL, option.id)
-      return {
-        ok: false,
-        reason: `${option.name} is not available: contact the administrator or pick another configured image model in Settings. Meanwhile draw the visual as inline SVG/CSS or use search_images.`,
-      }
-    }
-    case 'gemini': {
-      const serverKey = env.GEMINI_API_KEY
-      if (serverKey) return geminiGenerator(serverKey, 'server', option.id)
-      return {
-        ok: false,
-        reason: `${option.name} is not available: contact the administrator or pick another configured image model in Settings. Meanwhile draw the visual as inline SVG/CSS or use search_images.`,
-      }
-    }
-    case 'ark': {
-      const serverKey = env.ARK_API_KEY
-      if (serverKey) return arkGenerator(serverKey, 'server', option.id)
-      return {
-        ok: false,
-        reason: `${option.name} is not available on this server (its operator has not set ARK_API_KEY) — pick another image model in Settings. Meanwhile draw the visual as inline SVG/CSS or use search_images.`,
-      }
-    }
-  }
-}
-
-/**
- * The generator for one payer: the image model they picked (else the server
- * default), on the matching operator-configured server key.
- * An explicit pick that cannot run refuses with the fix — it never quietly
- * swaps in a different model or bills a key the user did not choose.
- */
-export async function generatorFor(payerId?: string): Promise<Generator> {
-  const option = await chosenImageModel(payerId)
-  if (!option) return { ok: false, reason: NO_GENERATOR }
-  return providerGenerator(option)
+  return fallback ?? IMAGE_MODELS[0]!
 }
 
 /* ---------------------------------------------------------------- */
@@ -364,6 +94,7 @@ async function finish(png: Buffer, billedTo: string): Promise<GeneratedImage> {
   }
 }
 
+/* sanity bound on the raw input; the Magnific limit (2000) is enforced by buildMagnificPrompt */
 const MAX_PROMPT_CHARS = 4000
 
 /** Generate one image for a payer. Throws with a message the agent can act on. */
@@ -371,20 +102,21 @@ export async function generateImage(payerId: string | undefined, req: ImageReque
   const prompt = req.prompt.trim()
   if (!prompt) throw new Error('prompt must be a non-empty string')
   if (prompt.length > MAX_PROMPT_CHARS) throw new Error(`prompt is too long (max ${MAX_PROMPT_CHARS} characters)`)
-  const generator = await generatorFor(payerId)
-  if (!generator.ok) throw new Error(generator.reason)
+  /* regex-level PII removal, brand line and suffix always apply, with or without canvas context */
+  const sent = buildMagnificPrompt(sanitizeImagePrompt(prompt, req.piiContext))
+  /* the registry has one entry; the pick only matters once there are more */
+  await chosenImageModel(payerId)
   try {
-    const png = await generator.run({ ...req, prompt })
-    return finish(png, generator.label)
+    const png = await generateWithMagnific(sent, req.aspect ?? 'square')
+    return await finish(png, 'server')
   } catch (err) {
-    if (err instanceof ModelAuthError && generator.authHint) {
-      /* these are the SERVER's credentials — "reconnect your account" would
-         send users chasing a connection they don't have */
-      throw new Error(`the image provider rejected this server’s ${generator.authHint}`, { cause: err })
+    if (err instanceof MagnificError && err.code === 'auth') {
+      /* these are the SERVER's credentials — say which one, keep the instance for .code/.submitted */
+      err.message = 'Der Bilddienst hat den Server-Schlüssel MAGNIFIC_API_KEY abgelehnt.'
     }
     throw err
   }
 }
 
 /* exported for tests */
-export const _internal = { requestBody, SIZES, ARK_SIZES, GEMINI_ASPECTS, chosenImageModel }
+export const _internal = { chosenImageModel }

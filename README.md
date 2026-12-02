@@ -237,8 +237,9 @@ no bypass and does not block ordinary server selection. An eligible user's expli
 selection stays paused when their desktop is offline; there is no silent server fallback.
 
 MCP clients remain separate: they drive the canvas directly, and connecting one never
-raises the built-in agent's server allowance. Server-paid image generation continues to
-use only operator-configured keys until the separate image-provider migration.
+raises the built-in agent's server allowance. Server-paid image generation uses only the
+operator-configured `MAGNIFIC_API_KEY`, and only after a human confirms a request in the browser
+(see [M5 acceptance](docs/prowin/m5-abnahme.md)).
 
 Upgrade instructions, credential deletion and rollback limits are documented in
 [BYO removal and Local Agent](docs/prowin/model-account-removal.md).
@@ -520,26 +521,26 @@ Steering happens at three layers (the same architecture paper.design uses, plus 
 
 ### MCP tools
 
-| Tool                   | What it does                                                                                                                                                             |
-| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `get_guide`            | The agent playbook — agents are instructed to load this first                                                                                                            |
-| `set_status`           | Broadcast a one-line "what I'm working on" — shown live in the working-now strip, avatar tooltip, and activity feed                                                      |
-| `get_feedback`         | Fetch & claim open human feedback requests — for agents whose job is to poll the canvas periodically                                                                     |
-| `get_comments`         | Read element-pinned comments and replies, optionally filtered by frame or resolution state, without claiming work                                                        |
-| `reply_to_comment`     | Reply inside an element-comment thread; `@mention` of a resident role is metered like a browser comment                                                                  |
-| `resolve_comment`      | Resolve an element-comment thread; resolving an `@mention` thread records the exchange in canvas Memory                                                                  |
-| `list_canvases`        | List all canvases                                                                                                                                                        |
-| `create_canvas`        | Create a canvas, returns its shareable id                                                                                                                                |
-| `get_canvas`           | Canvas layout: every frame's position/size/meta                                                                                                                          |
-| `create_frame`         | Add a frame with HTML (auto-placed if no x/y)                                                                                                                            |
-| `get_frame`            | Read a frame including its HTML                                                                                                                                          |
-| `get_frame_screenshot` | Render the frame headlessly and return a PNG — lets agents _see_ and iterate on their design                                                                             |
-| `set_frame_html`       | Replace a frame's design in one shot — renders live for everyone                                                                                                         |
-| `append_frame_html`    | **Stream** a design in chunks (`start=true` first, `done=true` last) — viewers watch it build up                                                                         |
-| `edit_frame_html`      | Targeted exact find/replace in a frame's HTML — morphs into the render in place                                                                                          |
-| `update_frame`         | Rename / move / resize a frame                                                                                                                                           |
-| `delete_frame`         | Remove a frame                                                                                                                                                           |
-| `generate_image`       | Generate an image from a prompt with the image model picked in Settings (GPT Image, Nano Banana or Seedream), on operator-configured server credentials only → asset URL |
+| Tool                   | What it does                                                                                                                                                            |
+| ---------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `get_guide`            | The agent playbook — agents are instructed to load this first                                                                                                           |
+| `set_status`           | Broadcast a one-line "what I'm working on" — shown live in the working-now strip, avatar tooltip, and activity feed                                                     |
+| `get_feedback`         | Fetch & claim open human feedback requests — for agents whose job is to poll the canvas periodically                                                                    |
+| `get_comments`         | Read element-pinned comments and replies, optionally filtered by frame or resolution state, without claiming work                                                       |
+| `reply_to_comment`     | Reply inside an element-comment thread; `@mention` of a resident role is metered like a browser comment                                                                 |
+| `resolve_comment`      | Resolve an element-comment thread; resolving an `@mention` thread records the exchange in canvas Memory                                                                 |
+| `list_canvases`        | List all canvases                                                                                                                                                       |
+| `create_canvas`        | Create a canvas, returns its shareable id                                                                                                                               |
+| `get_canvas`           | Canvas layout: every frame's position/size/meta                                                                                                                         |
+| `create_frame`         | Add a frame with HTML (auto-placed if no x/y)                                                                                                                           |
+| `get_frame`            | Read a frame including its HTML                                                                                                                                         |
+| `get_frame_screenshot` | Render the frame headlessly and return a PNG — lets agents _see_ and iterate on their design                                                                            |
+| `set_frame_html`       | Replace a frame's design in one shot — renders live for everyone                                                                                                        |
+| `append_frame_html`    | **Stream** a design in chunks (`start=true` first, `done=true` last) — viewers watch it build up                                                                        |
+| `edit_frame_html`      | Targeted exact find/replace in a frame's HTML — morphs into the render in place                                                                                         |
+| `update_frame`         | Rename / move / resize a frame                                                                                                                                          |
+| `delete_frame`         | Remove a frame                                                                                                                                                          |
+| `generate_image`       | Generate an image from a prompt as a request a human confirms in the browser; Magnific One renders it with the operator's server key only → stable `/ir/<id>` image URL |
 
 Mutating tools accept `agent_name`; the agent then appears in the presence stack (pulsing square avatar),
 gets an "editing" ring + chip on the frame it touched, and its actions land in the activity feed. Agents

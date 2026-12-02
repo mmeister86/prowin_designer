@@ -26,14 +26,23 @@ Hinweis, auch wenn das Onboarding bereits geschlossen wurde.
 
 ## Datenfluss je Kategorie
 
-| Kategorie                              | Weg                                                                                                      | Redaktion                                                                                               | Gespeichert        |
-| -------------------------------------- | -------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- | ------------------ |
-| Frame-HTML (Agent liest)               | `get_frame_html`, `inspect_frame`, `get_reference`                                                       | redigierte Kopie, Tokens `[[PII-n]]`; `inspect_frame` wird zusätzlich als JSON nachredigiert            | Original im Frame  |
-| Screenshot zur Selbstprüfung           | `screenshot_frame`, `frameImageBlocks` (Vision, Requesty EU)                                             | Bild wird aus der redigierten HTML-Kopie gerendert                                                      | Original im Frame  |
-| Freitext und Kickoff                   | Feedback, Karten-Prompts, Kommentare samt Anker-Snippet, Frame-Namen, Guideline-Markdown, Referenz-Titel | Einweg-Platzhalter (`redactPii` bzw. Session-`redact` für HTML-nahe Teile)                              | Original im Store  |
-| Distiller                              | Decision-Texte, Guideline-Titel und -Zusammenfassungen, frühere Vorschläge                               | Einweg-Platzhalter; die Log-Zeile nennt keinen Rohtext mehr                                             | Original im Store  |
-| Bildprompt (Magnific, noch nicht live) | Adapter in `imageGen.ts` ist noch nicht gebaut (TASK-39/40)                                              | geplant: nur auf ausdrücklichen Klick, Prompt ohne Kontaktdaten (Filter im Adapter, § 11 der Umsetzung) | —                  |
-| Bildinhalte (hochgeladene Fotos)       | als `<img>` im Frame, Teil des Screenshots                                                               | **keine** Redaktion: Pixel lassen sich nicht per Regex prüfen                                           | Original als Asset |
+| Kategorie                        | Weg                                                                                                      | Redaktion                                                                                            | Gespeichert        |
+| -------------------------------- | -------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- | ------------------ |
+| Frame-HTML (Agent liest)         | `get_frame_html`, `inspect_frame`, `get_reference`                                                       | redigierte Kopie, Tokens `[[PII-n]]`; `inspect_frame` wird zusätzlich als JSON nachredigiert         | Original im Frame  |
+| Screenshot zur Selbstprüfung     | `screenshot_frame`, `frameImageBlocks` (Vision, Requesty EU)                                             | Bild wird aus der redigierten HTML-Kopie gerendert                                                   | Original im Frame  |
+| Freitext und Kickoff             | Feedback, Karten-Prompts, Kommentare samt Anker-Snippet, Frame-Namen, Guideline-Markdown, Referenz-Titel | Einweg-Platzhalter (`redactPii` bzw. Session-`redact` für HTML-nahe Teile)                           | Original im Store  |
+| Distiller                        | Decision-Texte, Guideline-Titel und -Zusammenfassungen, frühere Vorschläge                               | Einweg-Platzhalter; die Log-Zeile nennt keinen Rohtext mehr                                          | Original im Store  |
+| Bildprompt (Magnific One, M5)    | `generate_image` legt nur eine Anfrage an; nach Freigabe im Browser sendet der Server genau einen POST   | Filter entfernt E-Mail, Telefon, IBAN, Adressmuster, Datumsangaben, `contact`/`date`-Texte und Namen | bereinigter Prompt |
+| Bildinhalte (hochgeladene Fotos) | als `<img>` im Frame, Teil des Screenshots                                                               | **keine** Redaktion: Pixel lassen sich nicht per Regex prüfen                                        | Original als Asset |
+
+**Bildprompt-Fluss (M5):** Der Agent kann keinen Magnific-Request auslösen. `generate_image` (MCP und
+Resident) filtert das Motiv, speichert eine Anfrage `pending` und gibt eine stabile `/ir/<id>`-URL
+zurück. Erst die Freigabe einer angemeldeten Person über die Browser-Session löst nach erneutem
+Filtern genau einen POST an `https://api.magnific.com/v1/ai/magnific-one` aus. Der Prompt endet immer
+mit `no text, no letters, no logos, no watermarks`. Der Filter ist regelbasiert: Namen, die weder
+als Kontakt-/Datumstext noch als Person mit Zugriff bekannt sind, und freie Adressen ohne
+Straßenmuster werden nicht erkannt, Bildinhalte nie; der Prompt geht an Magnific, nicht an Requesty
+und nicht in die EU-Prüfung (Region und DPA offen, TASK-84). Details: [M5-Abnahme](m5-abnahme.md).
 
 **Gespeicherte Frames behalten immer die Originale.** Redigiert wird nur die
 Kopie Richtung Modell. Zurücksetzen passiert in `create_frame`,

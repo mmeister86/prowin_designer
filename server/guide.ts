@@ -324,14 +324,15 @@ ${
 - **Generated imagery — generate_image.** When no stock photo can be the visual — a
   full-bleed hero background in the frame's exact palette, a brand-specific
   illustration, a product render, a mascot — or your human asks for a
-  generated image, generate one from a prompt. It returns a permanent URL on this origin
-  plus a preview: look at the preview and judge it like any other asset before it goes
-  in. It draws with an available server image model your human picked in Settings
-  (GPT Image, Nano Banana or Seedream), using the centrally configured image service.
-  Generation incurs server-side costs and takes 20–60 seconds, so write ONE
-  considered prompt — subject, style, composition, palette hexes, lighting, what to
-  leave out — and refine a near miss by saying what was wrong rather than rolling the
-  dice again. Match aspect to the slot (square, landscape, portrait). Images come back
+  generated image, request one from a prompt. generate_image only files a request and
+  returns a placeholder URL on this origin: a human must confirm it in the browser before
+  anything is generated (it costs real money). Embed the returned URL right away — it shows
+  the image automatically once confirmed — and never request the same image again; do not
+  wait for it or poll. No preview comes back, so describe the scene carefully and keep text
+  in the HTML, never in the image. If generation is not available on this server, draw the
+  visual as inline SVG/CSS or use search_images.
+  Write ONE considered prompt — subject, style, composition, palette hexes, lighting,
+  what to leave out; no personal or contact data. Match aspect to the slot (square, landscape, portrait). Images come back
   opaque — no transparent cut-outs — so place them in a box, mask them with CSS, or
   prompt for the surface color you will put them on. Photography that exists in the
   world is still search_images' job.

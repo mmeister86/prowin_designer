@@ -1,175 +1,190 @@
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi, type MockInstance } from 'vitest'
+import sharp from 'sharp'
 import { stubEnv, unstubAllEnvs } from './envStub.ts'
 
 /**
- * generate_image rides the Responses API's hosted image tool on whichever
- * account pays for the run. These tests pin the request the two transports
- * send (the Codex backend is picky about its shape) and the way the finished
- * image is pulled out of the stream — without ever calling OpenAI.
+ * generate_image runs on Magnific One with the operator's server key. The
+ * Magnific client is stubbed at its HTTP boundary (`fetch`); nothing here
+ * reaches the real service.
  */
 
-/* the image-model preference lives in the DB; tests pick per-case */
 vi.mock('../server/imagePrefs.ts', () => ({
   getImagePref: vi.fn(() => Promise.resolve(undefined)),
 }))
+const putObject = vi.fn((_key: string, _body: Buffer, _mime: string) => Promise.resolve())
+vi.mock('../server/storage.ts', () => ({
+  putObject: (key: string, body: Buffer, mime: string) => putObject(key, body, mime),
+  getObject: vi.fn(),
+  deleteObject: vi.fn(),
+  storageMode: 'disk',
+}))
+/* the result download goes through the SSRF-guarded fetchRemote; hand the client the bytes instead */
+vi.mock('../server/prowin/magnific.ts', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../server/prowin/magnific.ts')>()
+  return {
+    ...actual,
+    generateWithMagnific: (prompt: string, aspect: 'square' | 'landscape' | 'portrait') =>
+      actual.generateWithMagnific(prompt, aspect, { download: () => tinyPng(), sleep: () => Promise.resolve() }),
+  }
+})
+const insertValues = vi.fn((_row: unknown) => Promise.resolve())
+vi.mock('../server/db/index.ts', () => ({
+  db: { insert: () => ({ values: (row: unknown) => insertValues(row) }) },
+}))
 
 import { getImagePref } from '../server/imagePrefs.ts'
-import { _internal, generateImage, generatorFor } from '../server/imageGen.ts'
-import sharp from 'sharp'
+import { _internal, generateImage, imageModelAvailability, serverImageGenEnabled } from '../server/imageGen.ts'
+import { createAsset } from '../server/assets.ts'
+import { MagnificError } from '../server/prowin/magnific.ts'
+import { BRAND_IMAGERY, IMAGE_PROMPT_SUFFIX } from '../server/prowin/imagePrompt.ts'
+import { IMAGE_MODELS } from '../shared/modelMenu.ts'
 
 const mockedGetImagePref = vi.mocked(getImagePref)
 
-async function tinyPng(): Promise<string> {
-  const buf = await sharp({ create: { width: 8, height: 6, channels: 4, background: '#e5533c' } })
+const TASK_ID = '046b6c7f-0b8a-43b9-b35d-6489e6daee91'
+
+async function tinyPng(): Promise<Buffer> {
+  return sharp({ create: { width: 8, height: 6, channels: 4, background: '#e5533c' } })
     .png()
     .toBuffer()
-  return buf.toString('base64')
 }
 
-function sse(events: unknown[]): Response {
-  const body = events.map((event) => `data: ${JSON.stringify(event)}\n`).join('\n')
-  return new Response(body, { status: 200, headers: { 'content-type': 'text/event-stream' } })
+function json(body: unknown, status = 200): Response {
+  return new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } })
 }
 
-async function imageStream(): Promise<Response> {
-  return sse([
-    { type: 'response.created' },
-    {
-      type: 'response.output_item.done',
-      item: { type: 'image_generation_call', id: 'ig_1', status: 'completed', result: await tinyPng() },
-    },
-    { type: 'response.completed', response: { id: 'resp_1', status: 'completed' } },
-  ])
+/** Magnific stub: POST answers a task, GET answers it completed, the download is the png. */
+async function stubMagnific(): Promise<MockInstance<typeof fetch>> {
+  const png = await tinyPng()
+  return vi.spyOn(globalThis, 'fetch').mockImplementation((input, init) => {
+    const method = init?.method ?? 'GET'
+    if (method === 'POST')
+      return Promise.resolve(json({ data: { task_id: TASK_ID, status: 'CREATED', generated: [] } }))
+    if (String(input).startsWith('https://cdn.test/')) return Promise.resolve(new Response(new Uint8Array(png)))
+    return Promise.resolve(
+      json({ data: { task_id: TASK_ID, status: 'COMPLETED', generated: ['https://cdn.test/out.png'] } }),
+    )
+  })
 }
 
 afterEach(() => {
   vi.restoreAllMocks()
+  putObject.mockClear()
+  insertValues.mockClear()
   mockedGetImagePref.mockReset()
   mockedGetImagePref.mockResolvedValue(undefined)
   unstubAllEnvs()
 })
 
-describe('the hosted image_generation request', () => {
-  it('forces the hosted tool with the size for the aspect', () => {
-    const body = _internal.requestBody('gpt-5.6-terra', 'gpt-image-2', { prompt: 'a red circle', aspect: 'landscape' })
-    expect(body.tool_choice).toEqual({ type: 'image_generation' })
-    expect(body.tools).toHaveLength(1)
-    expect(body.tools[0]).toMatchObject({ type: 'image_generation', size: '1536x1024', output_format: 'png' })
-    /* the Codex path rejects a transparent background for gpt-image-2 */
-    expect(body.tools[0]).not.toHaveProperty('background')
-    /* the fronting model picks the tool arguments itself, so the size is
-       restated where it cannot miss it */
-    expect(body.input[0]!.content[0]!.text).toContain('1536x1024')
-    expect(body.stream).toBe(true)
-    expect(body.store).toBe(false)
-  })
-
-  it('defaults to a square, medium-quality image', () => {
-    const body = _internal.requestBody('gpt-5.6-terra', 'gpt-image-2', { prompt: 'x' })
-    expect(body.tools[0]).toMatchObject({ size: '1024x1024', quality: 'medium' })
-  })
-})
-
-describe('server credentials only', () => {
-  it('generates images using only the operator OpenAI key', async () => {
-    stubEnv('OPENAI_API_KEY', 'sk-server')
-    const fetcher = vi.spyOn(globalThis, 'fetch').mockResolvedValue(await imageStream())
-    const image = await generateImage('u1', { prompt: 'a red circle' })
-    expect(image).toMatchObject({ billedTo: 'server', mime: 'image/webp', width: 8, height: 6 })
-    const [url, init] = fetcher.mock.calls[0]!
-    expect(String(url)).toBe('https://api.openai.com/v1/responses')
-    expect(init?.headers).toMatchObject({ Authorization: 'Bearer sk-server' })
-    expect(JSON.stringify(init?.headers)).not.toMatch(/chatgpt-account-id|originator/)
-  })
-  it('asks the administrator when no server credentials exist', async () => {
-    const fetcher = vi.spyOn(globalThis, 'fetch')
-    await expect(generateImage('u1', { prompt: 'x' })).rejects.toThrow(/administrator/)
-    expect(fetcher).not.toHaveBeenCalled()
-  })
-})
-
 describe('the image-model registry', () => {
-  async function geminiResponse(): Promise<Response> {
-    return new Response(
-      JSON.stringify({ candidates: [{ content: { parts: [{ inlineData: { data: await tinyPng() } }] } }] }),
-      { status: 200, headers: { 'content-type': 'application/json' } },
-    )
-  }
+  it('holds Magnific One as the only entry', () => {
+    expect(IMAGE_MODELS.map((m) => m.id)).toEqual(['magnific-one'])
+    expect(IMAGE_MODELS[0]!.provider).toBe('magnific')
+  })
 
-  it('draws Nano Banana on the server Gemini key with the aspect ratio', async () => {
-    stubEnv('GEMINI_API_KEY', 'AIzaTestKey123')
-    mockedGetImagePref.mockResolvedValue('gemini-3.1-flash-image')
-    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValue(await geminiResponse())
+  it('reads a retired stored preference as no preference', async () => {
+    mockedGetImagePref.mockResolvedValue('gpt-image-2')
+    expect((await _internal.chosenImageModel('u1')).id).toBe('magnific-one')
+  })
 
+  it('reports availability from the server key', async () => {
+    stubEnv('MAGNIFIC_API_KEY', undefined)
+    expect(serverImageGenEnabled()).toBe(false)
+    expect(await imageModelAvailability('u1')).toEqual([{ id: 'magnific-one', available: false, selected: true }])
+    stubEnv('MAGNIFIC_API_KEY', 'mk-test')
+    expect(serverImageGenEnabled()).toBe(true)
+    expect((await imageModelAvailability('u1'))[0]!.available).toBe(true)
+  })
+})
+
+describe('generateImage', () => {
+  it('returns a webp with the size of the generated image and a jpeg preview', async () => {
+    stubEnv('MAGNIFIC_API_KEY', 'mk-test')
+    const fetcher = await stubMagnific()
     const image = await generateImage('u1', { prompt: 'a red circle', aspect: 'landscape' })
-
-    expect(image.billedTo).toBe('server')
-    expect(image.mime).toBe('image/webp')
-    const [url, init] = fetchSpy.mock.calls[0]!
-    expect(String(url)).toContain('generativelanguage.googleapis.com/v1beta/models/gemini-3.1-flash-image')
-    const headers = init!.headers as Record<string, string>
-    expect(headers['x-goog-api-key']).toBe('AIzaTestKey123')
-    const body = JSON.parse(String(init!.body)) as {
-      generationConfig: { imageConfig: { aspectRatio: string }; responseModalities: string[] }
-    }
-    expect(body.generationConfig.imageConfig.aspectRatio).toBe('3:2')
-    expect(body.generationConfig.responseModalities).toContain('IMAGE')
+    expect(image).toMatchObject({ billedTo: 'server', mime: 'image/webp', width: 8, height: 6 })
+    expect(image.buf.subarray(8, 12).toString()).toBe('WEBP')
+    expect(image.preview.mime).toBe('image/jpeg')
+    const post = fetcher.mock.calls.find(([, init]) => init?.method === 'POST')!
+    expect(String(post[0])).toContain('magnific')
+    const sent = (JSON.parse(String(post[1]!.body)) as { prompt: string }).prompt
+    expect(sent).toContain('a red circle')
+    expect(sent).toContain(BRAND_IMAGERY)
+    expect(sent.endsWith(IMAGE_PROMPT_SUFFIX)).toBe(true)
   })
 
-  it('draws Seedream on the server ARK key with an explicit size', async () => {
-    mockedGetImagePref.mockResolvedValue('seedream-5-0-pro')
-    stubEnv('ARK_API_KEY', 'ark-server')
-    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValue(
-      new Response(JSON.stringify({ data: [{ b64_json: await tinyPng() }] }), {
-        status: 200,
-        headers: { 'content-type': 'application/json' },
-      }),
-    )
-
-    const image = await generateImage('u1', { prompt: 'a hero backdrop', aspect: 'portrait' })
-
-    expect(image.billedTo).toBe('server')
-    const [url, init] = fetchSpy.mock.calls[0]!
-    expect(String(url)).toContain('bytepluses.com/api/v3/images/generations')
-    const body = JSON.parse(String(init!.body)) as Record<string, unknown>
-    expect(body.model).toBe('seedream-5-0-pro')
-    expect(body.size).toBe('1536x2304')
-    expect(body.response_format).toBe('b64_json')
-    expect(body.watermark).toBe(false)
+  it('never lets a phone number or e-mail reach the transport', async () => {
+    stubEnv('MAGNIFIC_API_KEY', 'mk-test')
+    const fetcher = await stubMagnific()
+    await generateImage('u1', { prompt: 'Küche, Tel +49 170 1234567, a@b.de' })
+    const post = fetcher.mock.calls.find(([, init]) => init?.method === 'POST')!
+    const body = String(post[1]!.body)
+    expect(body).toContain('Küche')
+    expect(body).not.toMatch(/1234567|a@b\.de/)
   })
 
-  it('refuses an explicit pick whose provider has no credentials, naming the fix', async () => {
-    mockedGetImagePref.mockResolvedValue('gemini-3.1-flash-image')
+  it('rejects a prompt with no motif left before spending anything', async () => {
     const fetchSpy = vi.spyOn(globalThis, 'fetch')
-    await expect(generateImage('u1', { prompt: 'x' })).rejects.toThrow(/contact the administrator/)
+    await expect(generateImage('u1', { prompt: '+49 170 1234567' })).rejects.toThrow(/kein Motiv/)
     expect(fetchSpy).not.toHaveBeenCalled()
   })
 
-  it('falls back to the first server-enabled model when nothing is connected and no pick was made', async () => {
-    stubEnv('GEMINI_API_KEY', 'gm-server')
-    const generator = await generatorFor('u1')
-    expect(generator.ok && generator.label).toBe('server')
+  it('reports an unconfigured server without calling out', async () => {
+    stubEnv('MAGNIFIC_API_KEY', undefined)
+    const fetcher = vi.spyOn(globalThis, 'fetch')
+    const err = await generateImage('u1', { prompt: 'x' }).catch((e: unknown) => e)
+    expect(err).toBeInstanceOf(MagnificError)
+    expect((err as MagnificError).code).toBe('not-configured')
+    expect(fetcher).not.toHaveBeenCalled()
   })
-})
 
-describe('failure modes', () => {
-  it('surfaces a prose refusal instead of a missing image', async () => {
-    stubEnv('OPENAI_API_KEY', 'sk-server')
-    vi.spyOn(globalThis, 'fetch').mockResolvedValue(
-      sse([
-        {
-          type: 'response.output_item.done',
-          item: { type: 'message', content: [{ type: 'output_text', text: 'I cannot draw that.' }] },
-        },
-        { type: 'response.completed', response: { id: 'r', status: 'completed' } },
-      ]),
-    )
-    await expect(generateImage('u1', { prompt: 'x' })).rejects.toThrow(/did not generate an image: I cannot draw that/)
+  it('names the server key when Magnific rejects it', async () => {
+    stubEnv('MAGNIFIC_API_KEY', 'mk-bad')
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(json({ message: 'nope' }, 401))
+    const err = await generateImage('u1', { prompt: 'x' }).catch((e: unknown) => e)
+    expect(err).toBeInstanceOf(MagnificError)
+    expect((err as MagnificError).code).toBe('auth')
+    expect((err as Error).message).toBe('Der Bilddienst hat den Server-Schlüssel MAGNIFIC_API_KEY abgelehnt.')
+  })
+
+  it('propagates a provider failure with its fixed German message and submitted flag', async () => {
+    stubEnv('MAGNIFIC_API_KEY', 'mk-test')
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(json({}, 503))
+    const err = (await generateImage('u1', { prompt: 'x' }).catch((e: unknown) => e)) as MagnificError
+    expect(err).toBeInstanceOf(MagnificError)
+    expect(err.code).toBe('unavailable')
+    expect(err.message).toMatch(/nicht erreichbar/)
+  })
+
+  it('times out when the task never completes', async () => {
+    stubEnv('MAGNIFIC_API_KEY', 'mk-test')
+    stubEnv('MAGNIFIC_TIMEOUT_MS', '1')
+    vi.spyOn(globalThis, 'fetch').mockImplementation((_input, init) => {
+      if (init?.method === 'POST')
+        return Promise.resolve(json({ data: { task_id: TASK_ID, status: 'CREATED', generated: [] } }))
+      return Promise.resolve(json({ data: { task_id: TASK_ID, status: 'IN_PROGRESS', generated: [] } }))
+    })
+    const err = (await generateImage('u1', { prompt: 'x' }).catch((e: unknown) => e)) as MagnificError
+    expect(err).toBeInstanceOf(MagnificError)
+    expect(err.code).toBe('timeout')
+    expect(err.submitted).toBe(true)
   })
 
   it('rejects an empty prompt before spending anything', async () => {
     const fetchSpy = vi.spyOn(globalThis, 'fetch')
     await expect(generateImage('u1', { prompt: '   ' })).rejects.toThrow(/non-empty/)
     expect(fetchSpy).not.toHaveBeenCalled()
+  })
+})
+
+describe('asset persistence', () => {
+  it('stores the generated webp through createAsset and storage', async () => {
+    stubEnv('MAGNIFIC_API_KEY', 'mk-test')
+    await stubMagnific()
+    const image = await generateImage('u1', { prompt: 'a red circle' })
+    const asset = await createAsset(image.buf, { canvasId: 'c1', uploadedBy: 'u1' })
+    expect(asset).toMatchObject({ mime: 'image/webp', ext: 'webp', size: image.buf.length })
+    expect(putObject).toHaveBeenCalledWith(`${asset.id}.webp`, image.buf, 'image/webp')
+    expect(insertValues).toHaveBeenCalledWith(expect.objectContaining({ id: asset.id, mime: 'image/webp' }))
   })
 })

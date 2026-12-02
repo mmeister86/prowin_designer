@@ -9,9 +9,7 @@ import { CheckIcon } from './ui/icons'
 
 /** Why an entry is disabled, phrased as the fix. */
 const UNAVAILABLE_HINTS = {
-  openai: 'Auf diesem Server nicht eingerichtet. Wende Dich an die Administration.',
-  gemini: 'Auf diesem Server nicht eingerichtet. Wende Dich an die Administration.',
-  ark: 'Auf diesem Server nicht eingerichtet. Wende Dich an die Administration.',
+  magnific: 'Auf diesem Server nicht eingerichtet. Wende Dich an die Administration.',
 } as const
 
 /**
@@ -56,8 +54,7 @@ export function ImageModelCard() {
       <CardHeader>
         <CardTitle>Bildmodell</CardTitle>
         <CardDescription>
-          Wähle ein von Deiner Administration eingerichtetes Bildmodell. Bilder werden über den zentralen Dienst
-          erzeugt.
+          Bilder werden mit dem zentralen Bildmodell dieses Servers erzeugt. Eine eigene Auswahl ist nicht nötig.
         </CardDescription>
       </CardHeader>
       <div className="px-4 pb-5 pt-4 sm:px-[22px]">

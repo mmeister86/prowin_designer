@@ -99,6 +99,12 @@ const schema = {
   /* ------------------------------------------------ resident agents */
   DOOP_AGENT_PROVIDER: str({ choices: ['anthropic', 'azure', 'requesty'], default: 'requesty' }),
   REQUESTY_API_KEY: str({ default: undefined }),
+  /* Magnific One, the only image model. Unset = image generation is not configured. */
+  MAGNIFIC_API_KEY: str({ default: undefined }),
+  MAGNIFIC_TIMEOUT_MS: int(1)({ default: 180_000 }),
+  /* confirmed image generations in a rolling 24 h window; 0 blocks generation entirely */
+  IMAGE_GENERATIONS_PER_DAY: nonNegativeInt({ default: 50 }),
+  IMAGE_GENERATIONS_PER_USER_PER_DAY: nonNegativeInt({ default: 10 }),
   /* Operator-only, pinned to the verified EU router. Never a user fetch target. */
   REQUESTY_CHAT_URL: str({
     choices: ['https://router.eu.requesty.ai/v1/chat/completions'],
@@ -115,13 +121,7 @@ const schema = {
   DOOP_DISTILL_MODEL: str({ default: 'policy/prowin-text-gen' }),
   OPENAI_RESPONSES_URL: str({ default: 'https://api.openai.com/v1/responses' }),
   /* ------------------------------------------------ image generation */
-  OPENAI_API_KEY: str({ default: undefined }),
-  GEMINI_API_KEY: str({ default: undefined }),
-  ARK_API_KEY: str({ default: undefined }),
-  ARK_IMAGES_URL: str({ default: 'https://ark.ap-southeast.bytepluses.com/api/v3/images/generations' }),
-  GEMINI_MODELS_URL: str({ default: 'https://generativelanguage.googleapis.com/v1beta/models' }),
-  DOOP_IMAGE_MODEL: str({ default: 'gpt-image-2' }),
-  DOOP_IMAGE_ROUTER_MODEL: str({ default: 'gpt-5.6-terra' }),
+  DOOP_IMAGE_MODEL: str({ default: 'magnific-one' }),
 
   /* ------------------------------------------------------ integrations */
   META_APP_ID: str({ default: undefined }),

@@ -5,6 +5,7 @@ import { usePageCanvas, currentPageCanvas } from '../lib/pages'
 import { sendWs } from '../lib/ws'
 import { throttle } from '../lib/throttle'
 import { FrameView, HiddenFrameView } from './FrameView'
+import { useImageRequests } from '../prowin/imageRequests'
 import { CanvasComments, type CanvasComposeAt } from './CanvasComments'
 import { placeComposer } from '../lib/composerPlacement'
 import { isCanvasComment, type CanvasComment } from '../../shared/comments'
@@ -120,6 +121,7 @@ export function Stage({
   rightInset: number
 }) {
   const ref = useRef<HTMLDivElement>(null)
+  const imageReloads = useImageRequests((s) => s.reloads)
   const [fileDrag, setFileDrag] = useState(false)
   useEffect(() => {
     const reset = () => setFileDrag(false)
@@ -935,7 +937,7 @@ export function Stage({
                   f.hidden ? (
                     <HiddenFrameView key={f.id} frame={f} />
                   ) : (
-                    <FrameView key={f.id} frame={f} layoutZoom={layoutZoom} />
+                    <FrameView key={`${f.id}:${imageReloads[f.id] ?? 0}`} frame={f} layoutZoom={layoutZoom} />
                   ),
                 )}
               </FrameLabelLayer.Provider>
