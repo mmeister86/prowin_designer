@@ -45,6 +45,8 @@ export default defineConfig({
       /* frame images only — a bare '/i' prefix would swallow /integrations */
       '/i/': { target: api },
       '/a/': { target: api },
+      /* public image-request placeholders/results (${BETTER_AUTH_URL}/ir/<id>) */
+      '/ir/': { target: api },
       '/fonts/': { target: api },
       '/u/': { target: api },
       '/blog': { target: api },
