@@ -5,6 +5,7 @@ import { TemplateMetaError } from './prowin/templateMeta.ts'
 import { creatorRouter, permissionIdentity } from './prowin/accounts.ts'
 import { createImageRequestRouter } from './prowin/imageRequestRoutes.ts'
 import { recoverInterruptedImageRequests, wireImageRequests } from './prowin/imageRequests.ts'
+import { hydrateReferenceBoards } from './prowin/referenceBoards.ts'
 import { env } from './env.ts'
 import { canvasPages, samePages } from '../shared/pages.ts'
 import { FIRST_CANVAS_PATH } from '../shared/firstCanvas.ts'
@@ -97,6 +98,7 @@ const normalizedFrames = await migrateFrameBrands(db)
 if (normalizedFrames) data = await persist.hydrate()
 store.init(data.canvases)
 await workspaces.hydrateWorkspaces() // before the first request: canAccessCanvas reads membership
+await hydrateReferenceBoards() // after canvases and workspaces: drops marks whose canvas or workspace is gone
 await webhooks.hydrateWebhooks()
 billing.reportBillingConfig()
 actions.hydrateLogs(data)

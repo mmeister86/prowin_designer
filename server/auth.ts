@@ -11,6 +11,7 @@ import * as demo from './demo.ts'
 import { mailerConfigured, sendMail } from './mailer.ts'
 import { acceptInvites } from './workspaces.ts'
 import { purgeUserData } from './accountDeletion.ts'
+import { ensurePersonalBoard, noteAdmin } from './prowin/referenceBoards.ts'
 import { createHash } from 'node:crypto'
 import { createRemoteJWKSet, jwtVerify } from 'jose'
 
@@ -63,6 +64,7 @@ function mayPromote(user: { email: string; emailVerified: boolean }): boolean {
 
 async function promote(userId: string, email: string): Promise<void> {
   await db.update(authSchema.user).set({ role: 'admin' }).where(eq(authSchema.user.id, userId))
+  noteAdmin(userId)
   console.log(`⟡ admin             ${email}`)
 }
 
@@ -384,6 +386,8 @@ function buildAuth() {
               user.id,
             )
             demo.markPending(canvas.id)
+            /* proWIN: every account starts with its own reference board (style source for the agent) */
+            await ensurePersonalBoard(user.id)
             /* the other half of the ADMIN_EMAILS reconcile: syncAdmins covers
                people who already existed at boot, this covers signups after.
                With SMTP on, a fresh signup is never verified yet, so the
