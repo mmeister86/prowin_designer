@@ -5,7 +5,17 @@ import { navigate } from '../App'
 import { cn } from '@/lib/utils'
 import { Button } from './ui/button'
 import { Tooltip } from './ui/tooltip'
-import { BookOpenIcon, CommentIcon, GearIcon, HelpIcon, ImageIcon, PulseIcon, SlidersIcon, SparkIcon } from './ui/icons'
+import {
+  BookOpenIcon,
+  CommentIcon,
+  GearIcon,
+  GridIcon,
+  HelpIcon,
+  ImageIcon,
+  PulseIcon,
+  SlidersIcon,
+  SparkIcon,
+} from './ui/icons'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from './ui/dropdown-menu'
 import { useImageRequestSync, useOpenImageRequestCount } from '../prowin/imageRequests'
 import { PresenceFace } from './PeerAvatars'
@@ -148,6 +158,9 @@ export function PanelTabButtons({
       </IslandControl>
       <IslandControl side={tooltipSide} label="Aktivität" onClick={() => onOpen('activity')}>
         <PulseIcon className="size-3.5" />
+      </IslandControl>
+      <IslandControl side={tooltipSide} label="Referenzen" onClick={() => onOpen('references')}>
+        <GridIcon className="size-3.5" />
       </IslandControl>
       <IslandControl
         side={tooltipSide}

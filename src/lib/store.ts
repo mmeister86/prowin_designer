@@ -24,7 +24,7 @@ export interface Viewport {
   zoom: number
 }
 
-export type PanelTab = 'tasks' | 'comments' | 'activity' | 'memory' | 'images'
+export type PanelTab = 'tasks' | 'comments' | 'activity' | 'memory' | 'images' | 'references'
 export type ComposerAttachment = { kind: 'file'; file: File; preview: string } | { kind: 'frame'; frameId: string }
 
 /** A send from the Agents tab composer: in flight, or how the last one
