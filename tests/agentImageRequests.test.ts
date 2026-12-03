@@ -36,6 +36,7 @@ beforeAll(async () => {
 
 beforeEach(async () => {
   await db.delete(schema.imageRequests)
+  await db.delete(schema.imageRequestConfirmations)
   fetchSpy.mockReset()
   fetchSpy.mockRejectedValue(new Error('no network in tests'))
   vi.stubGlobal('fetch', fetchSpy)
@@ -152,6 +153,45 @@ describe('Resident generate_image files a request', () => {
     expect(rows[0]).toMatchObject({ status: 'pending', ownerId: 'test-owner-id', requestedBy: 'Doop' })
     expect(rs.imagesGenerated).toBe(1)
     expect(fetchSpy).not.toHaveBeenCalled()
+  })
+
+  it('generates right away when the person who gave the task has durable access (E-13)', async () => {
+    const rs = { ...runState(), requesterId: 'test-owner-id' }
+    const res = await call(rs, { prompt: 'Eine Wiese mit Blumen', aspect: 'portrait' })
+    expect(res.is_error).toBeFalsy()
+    const body = JSON.parse(String(res.content))
+    expect(body.status).toBe('generating')
+    expect(body.note).not.toMatch(/human/i)
+    const [row] = await db.select().from(schema.imageRequests)
+    expect(row).toMatchObject({ confirmedBy: 'test-owner-id', ownerId: 'test-owner-id' })
+    const confirmations = await db.select().from(schema.imageRequestConfirmations)
+    expect(confirmations).toMatchObject([{ requestId: row!.id, userId: 'test-owner-id' }])
+    await requests._internal.settled()
+    /* the (stubbed) provider was actually called: no human click was needed */
+    expect(fetchSpy.mock.calls.some(([u]) => String(u instanceof Request ? u.url : u).includes('magnific'))).toBe(true)
+  })
+
+  it('leaves the request for a human when the requester has no durable access', async () => {
+    const rs = { ...runState(), requesterId: 'link-visitor' }
+    const body = JSON.parse(String((await call(rs, { prompt: 'Eine Wiese mit Blumen' })).content))
+    expect(body.status).toBe('pending_confirmation')
+    expect(body.note).toMatch(/human/i)
+    const [row] = await db.select().from(schema.imageRequests)
+    expect(row).toMatchObject({ status: 'pending', confirmedBy: null })
+    expect(await db.select().from(schema.imageRequestConfirmations)).toHaveLength(0)
+    noMagnificFetch()
+  })
+
+  it('leaves the request pending and says why when the daily limit is reached', async () => {
+    stubEnv('IMAGE_GENERATIONS_PER_USER_PER_DAY', '0')
+    const rs = { ...runState(), requesterId: 'test-owner-id' }
+    const res = await call(rs, { prompt: 'Eine Wiese mit Blumen' })
+    expect(res.is_error).toBeFalsy()
+    const body = JSON.parse(String(res.content))
+    expect(body.status).toBe('pending_confirmation')
+    expect(body.note).toMatch(/Tageslimit/)
+    expect((await db.select().from(schema.imageRequests))[0]).toMatchObject({ status: 'pending' })
+    noMagnificFetch()
   })
 
   it('caps requests per run and does not count refusals', async () => {

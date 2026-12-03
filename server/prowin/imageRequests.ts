@@ -9,12 +9,14 @@ import { createAsset } from '../assets.ts'
 import { generateImage, serverImageGenEnabled, type ImageAspect } from '../imageGen.ts'
 import { capture } from '../analytics.ts'
 import { workspaceMemberIds } from '../workspaces.ts'
+import { hasDurableCanvasAccess } from '../access.ts'
 import { MagnificError, type MagnificErrorCode } from './magnific.ts'
 import { buildMagnificPrompt, collectPiiContext, sanitizeImagePrompt, type PiiContext } from './imagePrompt.ts'
 import type { ImageRequest, ImageRequestStatus } from '../../shared/prowin/imageRequests.ts'
 import type { ServerMessage } from '../../shared/types.ts'
 
-/* Image requests (spec M5 §§ 4-5): nothing paid is sent until a human confirms in the browser. */
+/* Image requests (spec M5 §§ 4-5): nothing paid is sent until a person confirms, by a click in the
+   browser or (E-13) by giving the built-in agent the task that asked for the image. */
 
 export const MAX_OPEN_IMAGE_REQUESTS = 20
 const DAY_MS = 24 * 3600_000
@@ -163,6 +165,8 @@ function serial<T>(fn: () => Promise<T>): Promise<T> {
 
 const minuteHits = new Map<string, number[]>()
 const pending = new Set<Promise<void>>()
+/** running jobs by request id, so a screenshot can wait for the image it shows */
+const jobs = new Map<string, Promise<void>>()
 
 async function findRequest(canvasId: string, requestId: string): Promise<Row> {
   const [row] = await db.select().from(imageRequests).where(eq(imageRequests.id, requestId))
@@ -228,9 +232,45 @@ export async function confirmImageRequest(
     minuteHits.set(user.id, hits)
     return row
   })
-  const job = runJob(started, user).finally(() => pending.delete(job))
+  const job: Promise<void> = runJob(started, user).finally(() => {
+    pending.delete(job)
+    if (jobs.get(started.id) === job) jobs.delete(started.id)
+  })
   pending.add(job)
+  jobs.set(started.id, job)
   return announce(started)
+}
+
+/** E-13: a task given to the built-in agent is the confirmation. The person who gave it confirms
+ *  through the same path as a click (durable access, the same limits, one counted confirmation). */
+export async function confirmImageRequestForRequester(
+  canvasId: string,
+  requestId: string,
+  userId: string,
+): Promise<ImageRequest> {
+  const canvas = store.getCanvas(canvasId)
+  if (!canvas || !hasDurableCanvasAccess(userId, canvas))
+    throw new ImageRequestError(403, 'Nur Mitglieder dieser Arbeitsfläche können kostenpflichtige Bilder freigeben.')
+  const [person] = await db
+    .select({ name: authSchema.user.name })
+    .from(authSchema.user)
+    .where(eq(authSchema.user.id, userId))
+  return confirmImageRequest(canvasId, requestId, { id: userId, name: person?.name ?? '' })
+}
+
+const IMAGE_REQUEST_REF = /\/ir\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})/gi
+
+/** Wait (at most `timeoutMs`) until the images this HTML embeds are no longer being generated. */
+export async function waitForImageRequestsIn(html: string, timeoutMs: number): Promise<void> {
+  const running = [...new Set([...html.matchAll(IMAGE_REQUEST_REF)].map((m) => m[1]!.toLowerCase()))]
+    .map((id) => jobs.get(id))
+    .filter((job): job is Promise<void> => !!job)
+  if (!running.length) return
+  let timer: ReturnType<typeof setTimeout> | undefined
+  await Promise.race([
+    Promise.all(running),
+    new Promise<void>((resolve) => (timer = setTimeout(resolve, timeoutMs))),
+  ]).finally(() => clearTimeout(timer))
 }
 
 export async function cancelImageRequest(canvasId: string, requestId: string): Promise<ImageRequest> {
@@ -328,5 +368,11 @@ export const _internal = {
   },
   reset: () => {
     minuteHits.clear()
+  },
+  /** drop a job that never settles (tests with a hanging provider) */
+  forget: (id: string) => {
+    const job = jobs.get(id)
+    if (job) pending.delete(job)
+    jobs.delete(id)
   },
 }

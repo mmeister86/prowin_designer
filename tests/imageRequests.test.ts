@@ -360,6 +360,64 @@ describe('confirmImageRequest', () => {
   })
 })
 
+describe('confirmImageRequestForRequester (E-13: the task is the confirmation)', () => {
+  it('confirms in the name of a requester with durable access', async () => {
+    const r = await create()
+    const started = await requests.confirmImageRequestForRequester(CANVAS, r.id, 'u-member')
+    expect(started.status).toBe('running')
+    await requests._internal.settled()
+    expect(await row(r.id)).toMatchObject({ status: 'completed', confirmedBy: 'u-member' })
+    expect(await db.select().from(schema.imageRequestConfirmations)).toMatchObject([{ userId: 'u-member' }])
+    expect(state.generate).toHaveBeenCalledTimes(1)
+  })
+
+  it('refuses a requester without durable access and leaves the request pending', async () => {
+    const r = await create()
+    await expect(requests.confirmImageRequestForRequester(CANVAS, r.id, 'u-stranger')).rejects.toMatchObject({
+      status: 403,
+    })
+    expect((await row(r.id)).status).toBe('pending')
+    expect(state.generate).not.toHaveBeenCalled()
+  })
+
+  it('applies the same daily limits as a click', async () => {
+    stubEnv('IMAGE_GENERATIONS_PER_USER_PER_DAY', '0')
+    const r = await create()
+    await expect(requests.confirmImageRequestForRequester(CANVAS, r.id, 'u-owner')).rejects.toMatchObject({
+      status: 429,
+    })
+    expect((await row(r.id)).status).toBe('pending')
+  })
+})
+
+describe('waitForImageRequestsIn', () => {
+  it('waits for the running images a frame embeds', async () => {
+    let finish: (v: unknown) => void = () => {}
+    state.generate.mockReturnValueOnce(new Promise((resolve) => (finish = resolve)))
+    const r = await create()
+    await requests.confirmImageRequestForRequester(CANVAS, r.id, 'u-owner')
+    const html = `<img src="http://x/ir/${r.id}">`
+    let done = false
+    const waiting = requests.waitForImageRequestsIn(html, 5_000).then(() => (done = true))
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    expect(done).toBe(false)
+    finish({ buf: Buffer.from('x'), mime: 'image/webp', width: 1, height: 1 })
+    await waiting
+    expect((await row(r.id)).status).toBe('completed')
+  })
+
+  it('gives up after the timeout and ignores frames without running images', async () => {
+    state.generate.mockReturnValueOnce(new Promise(() => {}))
+    const r = await create()
+    await requests.confirmImageRequestForRequester(CANVAS, r.id, 'u-owner')
+    const started = Date.now()
+    await requests.waitForImageRequestsIn(`<img src="/ir/${r.id}">`, 50)
+    expect(Date.now() - started).toBeLessThan(2_000)
+    await requests.waitForImageRequestsIn('<p>no images</p>', 50)
+    requests._internal.forget(r.id)
+  })
+})
+
 describe('cancelImageRequest and recovery', () => {
   it('cancels pending and failed, not running or completed', async () => {
     const r = await create()

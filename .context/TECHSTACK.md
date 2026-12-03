@@ -207,11 +207,11 @@ providers remain pending the later boot-guard/egress work; server image models w
 Magnific One in M5; M1 acceptance does not certify exclusive EU egress or native client distribution.
 Image path (M5): Magnific One is the only image model (`IMAGE_MODELS`, `server/prowin/magnific.ts`,
 fixed `quality`/`medium`/`1k`, one POST per confirmation, 3 s polling). `generate_image` (MCP and
-Resident) only files an image request (`server/prowin/imageRequests.ts`, table `image_requests`,
-append-only `image_request_confirmations`, migration 0043); a signed-in person confirms it through
-the browser-session-only route, after the PII filter (`imagePrompt.ts`) and the count-based limits
+Resident) files an image request (`server/prowin/imageRequests.ts`, table `image_requests`,
+append-only `image_request_confirmations`, migration 0043); for MCP agents a signed-in person confirms it through
+the browser-session-only route, while the Resident's request is confirmed right away in the name of the person who gave the task (E-13, `confirmImageRequestForRequester`, same access and limits; `screenshot_frame` waits for running images), after the PII filter (`imagePrompt.ts`) and the count-based limits
 `IMAGE_GENERATIONS_PER_DAY` / `IMAGE_GENERATIONS_PER_USER_PER_DAY` / `MCP_GENERATIONS_PER_MIN`.
-The stable `/ir/<id>` URL shows a placeholder until the asset exists. The AI-egress test fixture
+The stable `/ir/<id>` URL shows a placeholder until the asset exists. The frame CSP blocks external image URLs, and server renders (`screenshot_frame`, exports) apply the same policy, so agents copy stock photos, icons and logos with `upload_asset` (Resident and MCP) and request proWIN backgrounds and scenes through `generate_image` (`server/prowin/agentImages.ts`); proWIN social/story craft rules live in `server/prowin/layoutCraft.ts`. The AI-egress test fixture
 allows exactly the Magnific One POST and task-GET URLs; the result download host is unverified and
 outside it. Single-instance assumptions and open evidence: `docs/prowin/m5-abnahme.md`.
 Resident credential and unavailable-policy failures pause work with a fixed administrator hint;

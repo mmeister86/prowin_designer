@@ -150,10 +150,11 @@ export function Onboarding({ canvasId }: { canvasId: string }) {
             KI-Hinweis: Dein Design-HTML, die Screenshots, mit denen der Agent seine Arbeit prüft, und Deine
             Texteingaben werden an Requesty (EU) gesendet. Für erkannte Textdaten (E-Mail-Adressen, Telefonnummern und
             IBANs) werden Platzhalter verwendet, bevor eine Anfrage unseren Server verlässt. Kontaktdaten in Bildern
-            werden nicht automatisch entfernt; Bildpixel bleiben unverändert. Die Bilderzeugung über Magnific wird nur
-            durch Deinen Klick ausgeführt. Die Bildbeschreibung wird vorher um Kontaktdaten bereinigt, auch um Namen,
-            die auf der Arbeitsfläche bekannt sind, und erkennbare Postanschriften; Namen Dritter im Freitext können
-            unerkannt bleiben.
+            werden nicht automatisch entfernt; Bildpixel bleiben unverändert. Bilder über Magnific erzeugt der Agent,
+            wenn Du ihm einen Auftrag gibst (im Rahmen der Tageslimits); Bildanfragen externer KI-Agenten gibst Du per
+            Klick frei. Die Bildbeschreibung wird vorher um Kontaktdaten bereinigt, auch um Namen, die auf der
+            Arbeitsfläche bekannt sind, und erkennbare Postanschriften; Namen Dritter im Freitext können unerkannt
+            bleiben.
           </p>
           <Button
             variant="link"

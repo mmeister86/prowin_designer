@@ -25,6 +25,7 @@ import * as assets from './assets.ts'
 import * as imageSearch from './imageSearch.ts'
 import * as imageGen from './imageGen.ts'
 import { requestImageForAgent } from './prowin/imageRequestTool.ts'
+import * as agentImages from './prowin/agentImages.ts'
 import * as backgrounds from './backgrounds.ts'
 import { extensions, type McpToolHelpers } from './extensions.ts'
 import { mentionedRole } from '../shared/agents.ts'
@@ -43,7 +44,7 @@ You MUST call get_guide({ topic: "doop-instructions" }) once before using other 
 - Review: after every create or significant edit you MUST call get_frame_screenshot and fix what looks wrong before moving on.
 - Small edits: edit_frame_html (exact find/replace — the change morphs into the rendered frame in place). Full redesigns: set_frame_html or a new stream. Rename/move/resize: update_frame.
 - History: every replace and stream files the design it overwrote. list_frame_versions shows a frame's earlier states; restore_frame_version brings one back (HTML and size) when a human asks for the previous version or your rework turned out worse.
-- Images: real imagery makes designs. search_images finds stock photos (you SEE thumbnails and pick), search_icons finds 200k+ UI icons as hotlinkable SVGs, search_logos finds real company logos by brand name or domain — call it once per brand BEFORE writing any logo wall, integration row, press bar or testimonial, and never ship a placeholder tile, "LOGO" text or an invented wordmark in its place, ${OPTIONAL_FEATURES.backgrounds ? 'list_backgrounds shows a page of curated hero/section/bento backgrounds (glows, grainy meshes, aurora, painterly scenes) as thumbnails — browse it when a section wants atmosphere rather than defaulting to a flat CSS gradient, judge by eye whether one fits the frame, and draw your own when none does, ' : ''}upload_asset stores your own file (remote file → source_url; local file → local_file=true, returns a curl command) and returns a permanent URL. generate_image requests a new image from a prompt (a full-bleed hero background in the frame's exact palette, illustration, a product render, brand-specific hero art that stock cannot supply) — it only files a request and returns a placeholder URL; a human must confirm it in the browser before anything is generated, so embed the returned URL right away and never request the same image again. Reach for it when search_images cannot deliver the exact visual, or when the human asks for a generated image; it costs real money, so one considered prompt beats five drafts. Never inline images as data: URIs.
+- Images: real imagery makes designs. ${agentImages.FRAME_IMAGE_RULE} Backgrounds and scenes for proWIN come from generate_image. search_images finds stock photos (you SEE thumbnails and pick), search_icons finds 200k+ UI icons as SVGs, search_logos finds real company logos by brand name or domain — call it once per brand BEFORE writing any logo wall, integration row, press bar or testimonial, and never ship a placeholder tile, "LOGO" text or an invented wordmark in its place, ${OPTIONAL_FEATURES.backgrounds ? 'list_backgrounds shows a page of curated hero/section/bento backgrounds (glows, grainy meshes, aurora, painterly scenes) as thumbnails — browse it when a section wants atmosphere rather than defaulting to a flat CSS gradient, judge by eye whether one fits the frame, and draw your own when none does, ' : ''}upload_asset stores your own file (remote file → source_url; local file → local_file=true, returns a curl command) and returns a permanent URL. generate_image requests a new image from a prompt (a full-bleed hero background in the frame's exact palette, illustration, a product render, brand-specific hero art that stock cannot supply) — it only files a request and returns a placeholder URL; a human must confirm it in the browser before anything is generated, so embed the returned URL right away and never request the same image again. It is the default for proWIN backgrounds and scenes, never for packshots, packaging or logos; it costs real money, so one considered prompt beats five drafts. Never inline images as data: URIs.
 - Websites: when a request names an existing site or URL, use your own browser or web tool and work only from content you actually observe; if that is unavailable, ask the user for screenshots or an HTML export rather than inventing content.
 ${extensionGuideLines()}- Feedback: humans reply to your tasks; their notes arrive inside your tool results as HUMAN FEEDBACK blocks — address them before continuing.
 - Comments: call get_comments to read comments and replies on a canvas — pinned to an element inside a frame, or to a point on the canvas (pageId, x, y) — optionally filtered by frame; reply_to_comment answers a thread and resolve_comment closes it. Reading does not claim feedback or comments. A reply that @mentions a resident role is metered like a comment left in the browser.
@@ -1056,8 +1057,7 @@ export function buildMcpServer(owner?: string, ownerId?: string): McpServer {
     'generate_image',
     {
       title: 'Request an AI image (needs human confirmation)',
-      description:
-        "Request an AI-generated image for a visual stock search cannot supply (brand-specific illustration, product render, mascot, hero art in the frame's palette). This does NOT generate anything yet: it files a request and returns a placeholder URL. A human must confirm it in the browser; only then is the image created (it costs real money), and the placeholder URL starts showing it automatically. Embed the returned URL right away and never request the same image again. Only ask when the design genuinely needs it: ONE considered prompt (subject, style, composition, palette hexes, lighting). No personal or contact data in the prompt, and no text in the image (put text in the HTML). `quality` is ignored (fixed quality). Prefer search_images for ordinary photography.",
+      description: agentImages.GENERATE_IMAGE_DESCRIPTION,
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
       inputSchema: {
         prompt: z.string().describe('What to draw: subject, style, composition, palette, lighting, mood'),
@@ -1099,8 +1099,7 @@ export function buildMcpServer(owner?: string, ownerId?: string): McpServer {
     'search_images',
     {
       title: 'Search stock photos',
-      description:
-        'Search free stock photography (Pexels) and get back candidate photos WITH visual thumbnails — look at them and pick the one that fits the frame\'s mood, palette and crop. Use concrete, scene-level queries ("team collaborating loft office", not "business"). Embed the returned image_url directly in frame HTML (hotlinking is fine and license-safe), or pass it to upload_asset source_url for a permanent copy on this origin. Always write a real alt text.',
+      description: agentImages.SEARCH_IMAGES_DESCRIPTION,
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true },
       inputSchema: {
         query: z.string().describe('Scene-level description of the photo you want'),
@@ -1146,7 +1145,7 @@ export function buildMcpServer(owner?: string, ownerId?: string): McpServer {
         })
         content.push({
           type: 'text' as const,
-          text: 'Embed the chosen image_url directly (<img src> or CSS background, object-fit: cover), or upload_asset with source_url for a permanent copy. Pexels license: free to use and modify, no attribution required.',
+          text: agentImages.SEARCH_IMAGES_RESULT_NOTE,
         })
         const result = { content }
         return canvas_id ? withFeedback(result, canvas_id, actorFrom(agent_name)) : result
@@ -1219,7 +1218,7 @@ export function buildMcpServer(owner?: string, ownerId?: string): McpServer {
     {
       title: 'Search icons',
       description:
-        'Search 200,000+ open-source UI icons (Iconify: Material, Lucide, Tabler, Phosphor, …) and get hotlinkable SVG URLs for frame HTML. Search one concept per call ("shopping cart", "arrow right") — multi-concept queries return nothing; call once per icon. Results are semantically named ids — pick by name. For company/brand logos use search_logos instead.',
+        'Search 200,000+ open-source UI icons (Iconify: Material, Lucide, Tabler, Phosphor, …) and get SVG URLs; frames block external URLs, so copy the chosen svg_url with upload_asset (source_url) and embed the returned /a/ URL. Search one concept per call ("shopping cart", "arrow right") — multi-concept queries return nothing; call once per icon. Results are semantically named ids — pick by name. For company/brand logos use search_logos instead.',
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true },
       inputSchema: {
         query: z.string().describe('A single icon concept, e.g. "light bulb"'),
@@ -1249,7 +1248,7 @@ export function buildMcpServer(owner?: string, ownerId?: string): McpServer {
     {
       title: 'Search company logos',
       description:
-        'Find a company\'s logo by brand name or domain — returns the company\'s real mark as a hotlinkable URL (a thumbnail is included when possible so you can confirm the brand), plus open-source vector marks (SVG) for well-known brands. One company per call — for a logo wall, call once per brand. The exact domain ("acme.io") resolves far more reliably than a name ("Acme"). Use for customer-logo walls, "works with" integration rows, testimonial cards, press bars. Mind each result\'s size guidance: favicon-sourced logos are small rasters — never scale them up.',
+        'Find a company\'s logo by brand name or domain — returns the company\'s real mark as a URL to copy with upload_asset (source_url) before embedding, since frames block external URLs (a thumbnail is included when possible so you can confirm the brand), plus open-source vector marks (SVG) for well-known brands. One company per call — for a logo wall, call once per brand. The exact domain ("acme.io") resolves far more reliably than a name ("Acme"). Use for customer-logo walls, "works with" integration rows, testimonial cards, press bars. Mind each result\'s size guidance: favicon-sourced logos are small rasters — never scale them up.',
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true },
       inputSchema: {
         query: z.string().describe('A single company name or domain, e.g. "vercel.com"'),
