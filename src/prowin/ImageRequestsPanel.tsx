@@ -15,7 +15,7 @@ import {
   useImageRequests,
 } from './imageRequests'
 
-const ASPECT = { square: 'Quadrat', landscape: 'Querformat', portrait: 'Hochformat' } as const
+const ASPECT = { square: 'Quadrat', landscape: 'Querformat', portrait: 'Hochformat', story: 'Story 9:16' } as const
 
 function RequestCard({ canvasId, request }: { canvasId: string; request: ImageRequest }) {
   const [busy, setBusy] = useState(false)

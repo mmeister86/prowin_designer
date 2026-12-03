@@ -12,7 +12,7 @@ export interface ImageRequest {
   requestedBy: string
   /** the filtered prompt exactly as it will be sent */
   prompt: string
-  aspect: 'square' | 'landscape' | 'portrait'
+  aspect: 'square' | 'landscape' | 'portrait' | 'story'
   status: ImageRequestStatus
   /** fixed German text, set when status is failed */
   error: string | null

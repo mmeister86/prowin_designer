@@ -40,7 +40,12 @@ const PLACEHOLDER: Record<string, string> = {
   failed: 'Bild konnte nicht erzeugt werden',
   cancelled: 'Bildanfrage verworfen',
 }
-const SIZE: Record<string, [number, number]> = { square: [1024, 1024], landscape: [1536, 1024], portrait: [1024, 1536] }
+const SIZE: Record<string, [number, number]> = {
+  square: [1024, 1024],
+  landscape: [1536, 1024],
+  portrait: [1024, 1536],
+  story: [864, 1536],
+}
 
 function placeholderSvg(status: string, aspect: string): string {
   const [w, h] = SIZE[aspect] ?? SIZE.square!

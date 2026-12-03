@@ -14,7 +14,7 @@ import { buildMagnificPrompt, sanitizeImagePrompt, type PiiContext } from './pro
 const DEFAULT_IMAGE_MODEL = env.DOOP_IMAGE_MODEL
 const PREVIEW_PX = 512
 
-export const IMAGE_ASPECTS = ['square', 'landscape', 'portrait'] as const
+export const IMAGE_ASPECTS = ['square', 'landscape', 'portrait', 'story'] as const
 export type ImageAspect = (typeof IMAGE_ASPECTS)[number]
 export const IMAGE_QUALITIES = ['low', 'medium', 'high'] as const
 export type ImageQuality = (typeof IMAGE_QUALITIES)[number]

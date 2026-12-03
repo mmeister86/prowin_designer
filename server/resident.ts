@@ -1031,7 +1031,8 @@ const ALL_TOOLS: Anthropic.Tool[] = [
         aspect: {
           type: 'string',
           enum: [...imageGen.IMAGE_ASPECTS],
-          description: 'square (1:1), landscape (3:2), portrait (2:3) — match the slot',
+          description:
+            'square (1:1), landscape (3:2), portrait (2:3), story (9:16, full-bleed story backgrounds) — match the slot',
         },
         quality: {
           type: 'string',

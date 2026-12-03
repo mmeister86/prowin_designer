@@ -95,14 +95,14 @@ describe('generateWithMagnific', () => {
 
   it('maps aspects to documented ratios', async () => {
     const ratios: string[] = []
-    for (const aspect of ['square', 'landscape', 'portrait'] as const) {
+    for (const aspect of ['square', 'landscape', 'portrait', 'story'] as const) {
       const h = harness((call) => {
         ratios.push(JSON.parse(call.init.body as string).aspect_ratio)
         return task('COMPLETED', [RESULT_URL])
       })
       await generateWithMagnific('x', aspect, h.deps)
     }
-    expect(ratios).toEqual(['1:1', '3:2', '2:3'])
+    expect(ratios).toEqual(['1:1', '3:2', '2:3', '9:16'])
   })
 
   it('does not poll when the POST already completed', async () => {

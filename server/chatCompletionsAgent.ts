@@ -10,6 +10,7 @@ import {
   responseError,
 } from './openaiAgent.ts'
 import type { StopReason, TurnBlock, TurnRequest, TurnResult } from './openaiAgent.ts'
+import { noteServedModel } from './prowin/servedModel.ts'
 
 /** Requesty EU Chat Completions transport using the agent's Anthropic-shaped
  * messages and tools. Tool-result images are reattached as user messages;
@@ -153,6 +154,8 @@ function toTools(tools: Anthropic.Tool[]): unknown[] {
 /* ---------------------------------------------------------------- */
 
 interface CompletionBody {
+  /* the model the router actually served (Requesty: may differ from the requested policy) */
+  model?: string
   /* OpenRouter reports some failures as an error object on a 200 */
   error?: { message?: string } | null
   choices?: {
@@ -231,7 +234,9 @@ export async function runChatCompletionsTurn(
     }),
   })
   if (!res.ok) throw await responseError(res, config.label)
-  return fromCompletion((await res.json()) as CompletionBody, config.label)
+  const body = (await res.json()) as CompletionBody
+  noteServedModel(config.model, body.model)
+  return fromCompletion(body, config.label)
 }
 
 /* exported for tests */

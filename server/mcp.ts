@@ -1064,7 +1064,7 @@ export function buildMcpServer(owner?: string, ownerId?: string): McpServer {
         aspect: z
           .enum(imageGen.IMAGE_ASPECTS)
           .optional()
-          .describe('square (default), landscape or portrait — match the slot'),
+          .describe('square (default), landscape (3:2), portrait (2:3) or story (9:16) — match the slot'),
         quality: z.enum(imageGen.IMAGE_QUALITIES).optional().describe('Ignored: the quality is fixed'),
         canvas_id: z.string().describe('The canvas this image belongs to'),
         agent_name: agentName,

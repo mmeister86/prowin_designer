@@ -334,7 +334,7 @@ ${
   in the HTML, never in the image. If generation is not available on this server, draw the
   visual as inline SVG/CSS.
   Write ONE considered prompt — subject, style, composition, palette hexes, lighting,
-  what to leave out; no personal or contact data. Match aspect to the slot (square, landscape, portrait). Images come back
+  what to leave out; no personal or contact data. Match aspect to the slot (square, landscape, portrait, story for 9:16 full-bleed backgrounds). Images come back
   opaque — no transparent cut-outs — so place them in a box, mask them with CSS, or
   prompt for the surface color you will put them on.
   - **Hero backgrounds are where it shines.** A generated scene can match the palette
