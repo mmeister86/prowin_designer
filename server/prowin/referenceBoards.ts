@@ -140,7 +140,8 @@ export function visibleBoards(userId: string | undefined): ReferenceBoardRecord[
     .sort((a, b) => SCOPE_ORDER[a.scope] - SCOPE_ORDER[b.scope] || a.createdAt - b.createdAt)
 }
 
-function sharedReason(canvas: Canvas): string | null {
+/** Why a canvas cannot become a board (it is shared), or null. */
+export function sharedReason(canvas: Canvas): string | null {
   if (canvas.linkAccess === 'edit') return 'Die Arbeitsfläche ist per Link geteilt.'
   if (canvas.memberIds?.length) return 'Die Arbeitsfläche hat eingeladene Personen.'
   if (canvas.workspaceId) return 'Die Arbeitsfläche liegt in einem Arbeitsbereich.'
