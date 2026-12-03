@@ -1,6 +1,6 @@
 import { env } from '../env.ts'
 import { store } from '../store.ts'
-import * as thumbs from '../thumbs.ts'
+import { renderFrame } from '../screenshot.ts'
 import type { Frame } from '../../shared/types.ts'
 import { redactPii } from './redact.ts'
 import { boardOf, canSeeBoard, visibleBoards, type ReferenceBoardRecord } from './referenceBoards.ts'
@@ -92,19 +92,36 @@ function reuseUrl(entry: BoardFrame, requesterId: string | undefined): string | 
 const escape = (s: string) =>
   s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!)
 
-async function thumbDataUri(frame: Frame): Promise<string> {
-  try {
-    const buf = (await thumbs.getStored(frame)) ?? (await thumbs.create(frame))
-    return `data:image/jpeg;base64,${buf.toString('base64')}`
-  } catch {
-    return ''
-  }
+/* Contact-sheet thumbnails are rendered from REDACTED frame HTML (the stored dashboard thumbnails
+   show the original text), cached per frame version; a cached render only ever holds redaction tokens. */
+const THUMB_WIDTH = 360
+const THUMB_CACHE_MAX = 200
+const thumbCache = new Map<string, Promise<string>>()
+
+function thumbDataUri(frame: Frame, redact: (html: string) => string): Promise<string> {
+  const key = `${frame.id}:${frame.updatedAt}`
+  const cached = thumbCache.get(key)
+  if (cached) return cached
+  const job = renderFrame({ ...frame, html: redact(frame.html ?? '') }, Math.min(1, THUMB_WIDTH / frame.width), {
+    type: 'jpeg',
+    quality: 70,
+    maxHeight: Math.min(frame.height, 2400),
+  })
+    .then((buf) => `data:image/jpeg;base64,${buf.toString('base64')}`)
+    .catch(() => {
+      thumbCache.delete(key)
+      return ''
+    })
+  if (thumbCache.size >= THUMB_CACHE_MAX) thumbCache.delete(thumbCache.keys().next().value!)
+  thumbCache.set(key, job)
+  return job
 }
 
 /** One page of the contact sheet: a synthetic frame to render plus the numbered list. */
 export async function contactSheet(
   requesterId: string | undefined,
   page: number,
+  redact: (html: string) => string,
 ): Promise<{ frame: Frame; text: string } | { error: string }> {
   const all = boardFramesFor(requesterId)
   if (all.length === 0) return { error: 'No reference boards with frames apply to this task.' }
@@ -114,7 +131,7 @@ export async function contactSheet(
     return { error: `page ${p} does not exist: the reference boards fill ${pages} page${pages === 1 ? '' : 's'}.` }
   const start = (p - 1) * REFERENCES_PER_SHEET
   const slice = all.slice(start, start + REFERENCES_PER_SHEET)
-  const images = await Promise.all(slice.map((e) => thumbDataUri(e.frame)))
+  const images = await Promise.all(slice.map((e) => thumbDataUri(e.frame, redact)))
   const cells = slice
     .map((e, i) => {
       const n = start + i + 1

@@ -175,3 +175,62 @@ describe('reference board scopes', () => {
     expect(await db.select().from(schema.referenceBoards)).toHaveLength(1)
   })
 })
+
+describe('review fixes', () => {
+  it('a former team lead can no longer delete the team board', async () => {
+    const { canManageCanvas } = await import('../server/access.ts')
+    const ws = workspaces.createWorkspace('Team Ost', 'boss')
+    workspaces.addMember(ws.id, 'lead', 'creator', 'boss')
+    const board = await boards.createTeamBoard(ws.id, 'lead')
+    const canvas = store.getCanvas(board.canvasId)!
+    expect(canManageCanvas('lead', canvas)).toBe(true)
+    await workspaces.setRole(ws.id, 'lead', 'member')
+    expect(canManageCanvas('lead', canvas)).toBe(false)
+    expect(canManageCanvas('boss', canvas)).toBe(true)
+  })
+
+  it('account deletion keeps team and proWIN boards but removes the personal one', async () => {
+    const { purgeUserData } = await import('../server/accountDeletion.ts')
+    boards.noteAdmin('leaver')
+    const prowin = await boards.markBoard(store.createCanvas('P', 'leaver').id, 'prowin', { createdBy: 'leaver' })
+    const ws = workspaces.createWorkspace('Team West', 'leaver')
+    const team = await boards.createTeamBoard(ws.id, 'leaver')
+    const own = await boards.ensurePersonalBoard('leaver')
+    await purgeUserData('leaver')
+    expect(store.getCanvas(prowin.canvasId)).toBeDefined()
+    expect(store.getCanvas(team.canvasId)).toBeDefined()
+    expect(store.getCanvas(own.canvasId)).toBeUndefined()
+  })
+
+  it('canvas lists hide boards the person no longer maintains', async () => {
+    const ws = workspaces.createWorkspace('Team Mitte', 'boss')
+    workspaces.addMember(ws.id, 'lead', 'creator', 'boss')
+    const board = await boards.createTeamBoard(ws.id, 'lead')
+    expect(workspaces.canvasesFor('lead').map((c) => c.id)).toContain(board.canvasId)
+    await workspaces.removeMember(ws.id, 'lead')
+    expect(workspaces.canvasesFor('lead').map((c) => c.id)).not.toContain(board.canvasId)
+  })
+
+  it('onboarding never throws when the board cannot be created', async () => {
+    const real = state.db
+    const realDb = real as typeof db
+    /* only the board insert fails: the canvas itself still saves, as it would with a broken index */
+    state.db = new Proxy(realDb, {
+      get: (target, key) =>
+        key === 'insert'
+          ? (table: unknown) =>
+              table === schema.referenceBoards
+                ? { values: () => Promise.reject(new Error('db down')) }
+                : target.insert(table as typeof schema.canvases)
+          : Reflect.get(target, key),
+    })
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {})
+    try {
+      await expect(boards.onboardPersonalBoard('newbie')).resolves.toBeUndefined()
+      expect(error).toHaveBeenCalled()
+    } finally {
+      state.db = real
+      error.mockRestore()
+    }
+  })
+})

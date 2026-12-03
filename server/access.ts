@@ -54,6 +54,9 @@ export function hasDurableCanvasAccess(userId: string | undefined, canvas: Canva
  *  control of the work done in its space. */
 export function canManageCanvas(userId: string | undefined, canvas: Canvas): boolean {
   if (!userId) return false
+  /* a board is managed by its current maintainers, not by whoever happens to own the row */
+  const board = boardAccess(userId, canvas)
+  if (board !== undefined) return board
   if (canvas.ownerId === userId) return true
   return !!canvas.workspaceId && hasRole(canvas.workspaceId, userId, 'owner')
 }

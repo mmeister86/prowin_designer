@@ -1,4 +1,5 @@
 import { permissionIdentity } from './prowin/accounts.ts'
+import { boardAccess } from './prowin/referenceBoards.ts'
 import { env } from './env.ts'
 import express from 'express'
 import { and, eq, inArray } from 'drizzle-orm'
@@ -135,7 +136,11 @@ export function workspaceIdsFor(userId: string): string[] {
 /** Everything the dashboard lists for a user: personal, invited, and every
  *  canvas of every workspace they belong to. */
 export function canvasesFor(userId: string) {
-  return store.listCanvases(userId, workspaceIdsFor(userId))
+  /* proWIN reference boards are listed only for their current maintainers */
+  return store.listCanvases(userId, workspaceIdsFor(userId)).filter((meta) => {
+    const canvas = store.getCanvas(meta.id)
+    return !canvas || boardAccess(userId, canvas) !== false
+  })
 }
 
 /** May members grow this workspace right now? */

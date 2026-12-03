@@ -11,9 +11,12 @@ vi.mock('../server/db/index.ts', () => ({
     return state.db
   },
 }))
-vi.mock('../server/thumbs.ts', () => ({
-  getStored: async () => null,
-  create: async () => Buffer.from('thumb'),
+const rendered = vi.hoisted(() => [] as string[])
+vi.mock('../server/screenshot.ts', () => ({
+  renderFrame: async (f: { html?: string }) => {
+    rendered.push(f.html ?? '')
+    return Buffer.from('thumb')
+  },
 }))
 
 const boards = await import('../server/prowin/referenceBoards.ts')
@@ -109,7 +112,7 @@ describe('contact sheet', () => {
     const ownDesigned = frame(anaBoard, 'Eigener Flyer', DESIGNED)
     const prowinImage = frame(prowinCanvas, 'proWIN Szene', IMAGE_ONLY)
     for (let i = 0; i < 11; i++) frame(prowinCanvas, `Kampagne ${i}`, DESIGNED)
-    const first = await agent.contactSheet('ana', 1)
+    const first = await agent.contactSheet('ana', 1, (h) => h)
     if ('error' in first) throw new Error(first.error)
     expect(first.text).toContain(
       `#1 ${ownImage.id} "Backdrop Küche" — Mein Referenzboard (personal) reuse: ${env.BETTER_AUTH_URL}/a/abc123.jpg`,
@@ -121,15 +124,26 @@ describe('contact sheet', () => {
     expect(first.text).toContain('page 1 of 2')
     expect(first.frame.html.match(/data:image\/jpeg;base64,/g)).toHaveLength(12)
     expect(first.frame.width).toBe(1600)
-    const second = await agent.contactSheet('ana', 2)
+    const second = await agent.contactSheet('ana', 2, (h) => h)
     if ('error' in second) throw new Error(second.error)
     expect(second.text).toContain('#13 ')
-    const outOfRange = await agent.contactSheet('ana', 3)
+    const outOfRange = await agent.contactSheet('ana', 3, (h) => h)
     expect(outOfRange).toEqual({ error: expect.stringContaining('2 pages') })
   })
 
   it('says so when no board has frames', async () => {
-    expect(await agent.contactSheet('ana', 1)).toEqual({ error: expect.stringContaining('No reference') })
+    expect(await agent.contactSheet('ana', 1, (h) => h)).toEqual({ error: expect.stringContaining('No reference') })
+  })
+
+  it('renders the thumbnails from redacted HTML', async () => {
+    rendered.length = 0
+    frame(prowinCanvas, 'Kontakt', `${DESIGNED}<p>info@example.com</p>`)
+    const r = createRedactionSession()
+    const sheet = await agent.contactSheet('ana', 1, r.redact)
+    expect('error' in sheet).toBe(false)
+    expect(rendered.length).toBeGreaterThan(0)
+    expect(rendered.join('\n')).not.toContain('info@example.com')
+    expect(rendered.join('\n')).toContain('[[PII-1]]')
   })
 })
 

@@ -1565,7 +1565,7 @@ export async function execTool(
         return ok(blocks)
       }
       case 'browse_references': {
-        const sheet = await contactSheet(runState.requesterId, Number(input.page ?? 1))
+        const sheet = await contactSheet(runState.requesterId, Number(input.page ?? 1), runState.redaction.redact)
         if ('error' in sheet) return fail(sheet.error)
         const blocks = runState.vision ? await frameImageBlocks(sheet.frame) : []
         blocks.push({ type: 'text', text: sheet.text })

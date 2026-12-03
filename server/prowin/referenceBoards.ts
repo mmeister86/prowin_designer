@@ -232,6 +232,22 @@ export async function createTeamBoard(workspaceId: string, userId: string): Prom
   }
 }
 
+/** proWIN and team boards survive the deletion of the account that stores them. */
+export function outlivesOwner(canvasId: string): boolean {
+  const board = boardOf(canvasId)
+  return !!board && board.scope !== 'personal'
+}
+
+/** Signup hook: the personal board is created lazily by the gallery too, so a failure here must
+ *  never break account creation (or the admin promotion and invites that follow it). */
+export async function onboardPersonalBoard(userId: string): Promise<void> {
+  try {
+    await ensurePersonalBoard(userId)
+  } catch (e) {
+    console.error('[reference-boards] personal board at signup failed:', e)
+  }
+}
+
 /** Guard for the sharing routes (link edit, invites, moving into a workspace, publishing). */
 export function shareBlockedReason(canvasId: string): string | null {
   return boardOf(canvasId) ? SHARE_BLOCKED : null
