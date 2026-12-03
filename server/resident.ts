@@ -2,6 +2,12 @@ import { withUserPermissions } from './prowin/permissions.ts'
 import { FORMAT_PRESETS, type FormatPresetId } from '../shared/prowin/formats.ts'
 import { PROWIN_BRAND_PROMPT } from './prowin/brand.ts'
 import { createRedactionSession, redactPii } from './prowin/redact.ts'
+import {
+  BROWSE_REFERENCES_DESCRIPTION,
+  boardReference,
+  contactSheet,
+  referenceBoardKickoff,
+} from './prowin/referenceBoardAgent.ts'
 import { env } from './env.ts'
 import type Anthropic from '@anthropic-ai/sdk'
 import { store } from './store.ts'
@@ -578,6 +584,7 @@ async function runAgent(canvasId: string, agentName: string, stalled: Set<string
       sections.join('\n\n') +
       `\n\nFrames currently on the canvas:\n${frameList}` +
       referenceList +
+      referenceBoardKickoff(payer || undefined) +
       `\n\nExecution strategy selected by the harness:\n${strategyFor(
         workText,
         visibleFrames,
@@ -1105,13 +1112,23 @@ const ALL_TOOLS: Anthropic.Tool[] = [
   {
     name: 'get_reference',
     description:
-      'Read a pinned style reference — a design a human marked "more like this" — as a rendered screenshot plus its HTML. References are listed in your request when the canvas has them. Match the reference\'s palette, typography and spacing in what you design.',
+      "Read a style reference as a rendered screenshot plus its HTML: a pinned reference of this canvas (reference_id, listed in your request) or a reference board frame (frame_id, from browse_references; read live). Match the reference's palette, typography and spacing in what you design.",
     input_schema: {
       type: 'object',
       properties: {
         reference_id: { type: 'string', description: 'Reference id from the pinned-references list in your request' },
+        frame_id: { type: 'string', description: 'Reference board frame id from browse_references' },
       },
-      required: ['reference_id'],
+    },
+  },
+  {
+    name: 'browse_references',
+    description: BROWSE_REFERENCES_DESCRIPTION,
+    input_schema: {
+      type: 'object',
+      properties: {
+        page: { type: 'number', description: 'Contact sheet page, 1-based (12 frames per page), default 1' },
+      },
     },
   },
   {
@@ -1547,7 +1564,21 @@ export async function execTool(
         blocks.push({ type: 'text', text: imageSearch.LOGO_USAGE_NOTE })
         return ok(blocks)
       }
+      case 'browse_references': {
+        const sheet = await contactSheet(runState.requesterId, Number(input.page ?? 1))
+        if ('error' in sheet) return fail(sheet.error)
+        const blocks = runState.vision ? await frameImageBlocks(sheet.frame) : []
+        blocks.push({ type: 'text', text: sheet.text })
+        return ok(blocks)
+      }
       case 'get_reference': {
+        if (typeof input.frame_id === 'string' && input.frame_id) {
+          const ref = boardReference(runState.requesterId, input.frame_id, runState.redaction.redact)
+          if ('error' in ref) return fail(ref.error)
+          const blocks = runState.vision ? await frameImageBlocks(ref.frame) : []
+          blocks.push({ type: 'text', text: ref.text })
+          return ok(blocks)
+        }
         const refs = store.getReferences(canvasId)
         const ref = refs.find((r) => r.id === input.reference_id)
         if (!ref) {

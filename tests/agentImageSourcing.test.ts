@@ -153,3 +153,29 @@ describe('MCP image guidance', () => {
     }
   })
 })
+
+describe('Resident reference board tools', () => {
+  const tool = (name: string) => resident.RESIDENT_TOOLS.find((t) => t.name === name)
+  const exec = (name: string, input: Record<string, unknown>) =>
+    resident.execTool(
+      { type: 'tool_use', id: 't-ref', name, input },
+      CANVAS,
+      actions.resolveActor({ name: 'Doop', kind: 'agent' }),
+      { ...runState(), requesterId: 'nobody-with-boards' },
+    )
+
+  it('offers browse_references and a frame_id on get_reference', () => {
+    expect(tool('browse_references')?.description).toMatch(/contact sheet/)
+    const schema = tool('get_reference')!.input_schema as { properties: object }
+    expect(Object.keys(schema.properties)).toEqual(['reference_id', 'frame_id'])
+  })
+
+  it('routes both tools to the board module and reports empty boards honestly', async () => {
+    const sheet = await exec('browse_references', {})
+    expect(sheet.is_error).toBe(true)
+    expect(String(sheet.content)).toMatch(/No reference boards/)
+    const ref = await exec('get_reference', { frame_id: 'missing-frame' })
+    expect(ref.is_error).toBe(true)
+    expect(String(ref.content)).toMatch(/browse_references/)
+  })
+})
