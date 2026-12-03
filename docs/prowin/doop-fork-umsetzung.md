@@ -490,6 +490,8 @@ export function defaultExportScale(preset?: FormatPresetId): number {
   - Suffix „no text, no letters, no logos, no watermarks“. Text gehört immer ins HTML.
   - **Keine personenbezogenen Daten** im Bildprompt. Namen, Telefonnummern und Adressen aus dem Canvas-Kontext werden vor dem Request entfernt (einfacher Regex- und Rollen-Filter auf `contact`/`date`-Inhalte).
 - **Rate Limit:** bestehendes `MCP_GENERATIONS_PER_MIN` weiterverwenden.
+- **Seitenverhältnisse:** `square` 1:1, `landscape` 3:2, `portrait` 2:3 und seit 03.12.2026 `story` 9:16 für vollflächige Story-Hintergründe.
+- **Referenzboards (03.12.2026):** Stilvorlagen für den eingebauten Agenten in drei Ebenen (proWIN, Team, privat), live gelesen und ohne Weitergabe an Magnific. Entwurf: [Referenzboards](../superpowers/specs/2026-12-03-referenzboards-design.md), Code in `server/prowin/referenceBoards*.ts` und `src/prowin/ReferenceBoardsPanel.tsx`.
 
 ---
 

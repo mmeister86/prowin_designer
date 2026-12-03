@@ -184,6 +184,17 @@ Team-Boards ihrer Workspaces + ihr privates Board) und daraus die Frames (ohne D
   auf der Referenz-Arbeitsfläche; die Klärung mit proWIN bleibt offen.
 - Einzel-Instanz-Annahmen wie im übrigen Projekt.
 
+## Bei der Umsetzung entschieden (03.12.2026, im Auftrag des Nutzers)
+
+- Team-Board anlegen und proWIN-Board markieren geschieht im Reiter „Referenzen“ statt in den
+  Workspace-Einstellungen bzw. im Editor-Menü; so bleibt die UI in `src/prowin/`.
+- Admins werden im Speicher gehalten (Boot, Beförderung, Abgleich jede Minute). Eine entzogene
+  Admin-Rolle wirkt auf proWIN-Boards nach spätestens 60 Sekunden.
+- Veröffentlichen in der Community zählt als Teilen und ist für Boards gesperrt.
+- `reference_boards` hat keine Fremdschlüssel (Arbeitsflächen werden asynchron gespeichert);
+  verwaiste Markierungen fallen beim Start und beim ersten Zugriff weg.
+- Board- und Frame-Namen laufen wie das Frame-HTML durch die PII-Redaktion.
+
 ## Dem Builder überlassen
 
 - Darstellung des Merkmals „Referenzboard“ in Listen, Gestaltung der Galerie im Rahmen von
