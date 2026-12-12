@@ -9,9 +9,9 @@
  * sizes, rotates and places them.
  */
 
-/** Dry-brush swash: 22 bristle strokes with ragged, round-capped ends (viewBox 1000×200). */
+/** Brush swash: 22 bristle strokes of varied length with round caps, so both ends fray (viewBox 1000×200). */
 export const BRUSH_SWASH_PATH =
-  'M133 20Q494 10 855 20M84 28Q485 18 885 28M66 33Q487 23 908 33M33 41Q493 31 953 41M60 50Q458 40 856 50M879 50Q927 40 975 50M14 56Q384 46 755 56M797 56Q861 46 925 56M31 65Q475 55 919 65M26 73Q473 63 920 73M68 80Q479 70 890 80M912 80Q939 70 965 80M32 86Q488 76 944 86M34 97Q68 87 103 97M135 97Q550 87 964 97M56 106Q445 96 833 106M875 106Q928 96 982 106M15 111Q35 101 56 111M77 111Q504 101 931 111M25 118Q472 108 919 118M70 127Q113 117 157 127M196 127Q558 117 920 127M20 136Q477 126 934 136M16 141Q399 131 782 141M825 141Q872 131 920 141M34 151Q431 141 828 151M853 151Q887 141 921 151M34 161Q480 151 927 161M95 166Q511 156 927 166M119 174Q509 164 899 174M107 183Q484 173 860 183'
+  'M133 20Q494 10 855 20M84 28Q485 18 885 28M66 33Q487 23 908 33M33 41Q493 31 953 41M60 50Q517 40 975 50M14 56Q469 46 925 56M31 65Q475 55 919 65M26 73Q473 63 920 73M68 80Q516 70 965 80M32 86Q488 76 944 86M34 97Q499 87 964 97M56 106Q519 96 982 106M15 111Q473 101 931 111M25 118Q472 108 919 118M70 127Q495 117 920 127M20 136Q477 126 934 136M16 141Q468 131 920 141M34 151Q477 141 921 151M34 161Q480 151 927 161M95 166Q511 156 927 166M119 174Q509 164 899 174M107 183Q484 173 860 183'
 
 /** Puzzle piece with two knobs out (top, right) and two in (bottom, left), viewBox 400×400. */
 export const PUZZLE_PATH =
@@ -37,12 +37,12 @@ redraw or edit the paths). Colours come from the product world (§ 3).
 
 - Brush swash (claim, brush second voice or CTA in white or near-black on it; the most
   natural device, use it in place of a flat ribbon or band whenever a claim needs a ground):
-  <div style="position:absolute;left:-40px;top:620px;width:860px;height:190px;transform:rotate(-4deg)">
-    <svg viewBox="0 0 1000 200" preserveAspectRatio="none" style="position:absolute;inset:0;width:100%;height:100%"><path fill="none" stroke="#f39200" stroke-width="12" stroke-linecap="round" d="${BRUSH_SWASH_PATH}"/></svg>
-    <p style="position:relative;margin:0;padding:46px 0 0 120px;font-family:var(--prowin-font-brush);font-size:84px;color:#fff">Orange &amp; Ingwer</p>
-  </div>
-  Width 600–1000 px on a post or story (the text needs 90 px clear at each ragged end), height
-  0.2–0.25 × its width, rotation -6° to 0°, may bleed off the left or right edge. One per design.
+  <p style="position:absolute;left:40px;top:620px;margin:0;padding:44px 120px 52px;white-space:nowrap;transform:rotate(-4deg);font-family:var(--prowin-font-brush);font-size:84px;line-height:1;color:#fff"><svg viewBox="0 0 1000 200" preserveAspectRatio="none" style="position:absolute;inset:0;width:100%;height:100%"><path fill="none" stroke="#f39200" stroke-width="12" stroke-linecap="round" d="${BRUSH_SWASH_PATH}"/></svg><span style="position:relative">Orange &amp; Ingwer</span></p>
+  The swash sizes itself to its text: keep the padding (120 px at the ragged ends), white-space:
+  nowrap and no width or height, so the words always stay on the solid middle. One line of one
+  to five words; change font-size (brush 64–96 px, marker 44–60 px), colour, left/top or
+  right/bottom and rotation (-6° to 0°). It may bleed off the left or right edge: then shift it
+  by up to 100 px past that edge, never more. One per design.
 - Round stamp (one short fact from the request: "Neu!", the date, "kostenlos", "Jetzt
   anmelden"): a solid circle, 200–280 px on a post, 240–320 px on a story, rotated -12° to -6°,
   text centred in brush or marker 40–60 px (or text 900 for a date); touches or overlaps the
