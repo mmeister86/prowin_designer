@@ -72,9 +72,15 @@ function check(
   lines: TextLine[],
   full: Pixels,
   bare: Pixels,
-  { sizes = false, images = [] as Box[], logos = [] as Box[], plate = undefined as Pixels | undefined } = {},
+  {
+    sizes = false,
+    images = [] as Box[],
+    logos = [] as Box[],
+    packshots = [] as Box[],
+    plate = undefined as Pixels | undefined,
+  } = {},
 ) {
-  return analyzeDesign(frame as typeof POST, { lines, images, logos }, full, bare, plate).filter(
+  return analyzeDesign(frame as typeof POST, { lines, images, logos, packshots }, full, bare, plate).filter(
     (f) => sizes || !f.startsWith('Type size'),
   )
 }
@@ -268,6 +274,16 @@ describe('proWIN design check', () => {
       })
     expect(check(POST, [note(120)], full, bare)).toEqual([expect.stringMatching(/^KI note: .* near the bottom edge/)])
     expect(check(POST, [note(990)], full, bare)).toEqual([])
+  })
+
+  it('wants the marked packshot to be the hero', () => {
+    const bare = scene(1080, 1080)
+    const full = copy(bare)
+    const lines = [text(full, { l: 80, t: 100, r: 700, b: 220 }, INK)]
+    expect(check(POST, lines, full, bare, { packshots: [{ l: 760, t: 600, r: 880, b: 840 }] })).toEqual([
+      expect.stringMatching(/^Packshot: the product image is 22 % of the frame height/),
+    ])
+    expect(check(POST, lines, full, bare, { packshots: [{ l: 760, t: 420, r: 1000, b: 960 }] })).toEqual([])
   })
 
   it('reports a tall empty stretch of flat colour', () => {

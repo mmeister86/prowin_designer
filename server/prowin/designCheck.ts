@@ -46,6 +46,8 @@ export interface Measured {
   images: Box[]
   /** logo images (alt or class names a logo), marked data-check-logo in the page */
   logos: Box[]
+  /** product images the agent marked data-packshot (layoutCraft.ts § 8) */
+  packshots: Box[]
 }
 
 export interface Pixels {
@@ -180,6 +182,7 @@ function collectText(): Measured {
   }
   const images: Box[] = []
   const logos: Box[] = []
+  const packshots: Box[] = []
   for (const el of document.body.querySelectorAll('*')) {
     const cs = getComputedStyle(el)
     if (cs.display === 'none' || cs.visibility === 'hidden' || Number(cs.opacity) === 0) continue
@@ -187,6 +190,7 @@ function collectText(): Measured {
     const r = el.getBoundingClientRect()
     if (r.width <= 1 || r.height <= 1) continue
     const box = { l: r.left, t: r.top, r: r.right, b: r.bottom }
+    if (el.hasAttribute('data-packshot')) packshots.push(box)
     if (el instanceof HTMLImageElement && /logo/i.test(`${el.alt} ${el.className}`)) {
       el.setAttribute('data-check-logo', '')
       logos.push(box)
@@ -196,7 +200,7 @@ function collectText(): Measured {
     const own = blocks[line.block]
     line.related = blocks.flatMap((other, i) => (own && (own.contains(other) || other.contains(own)) ? [i] : []))
   }
-  return { lines, images, logos }
+  return { lines, images, logos, packshots }
 }
 
 interface Ink {
@@ -468,7 +472,17 @@ export function analyzeDesign(
     }
   })
 
-  /* 7. the logo needs a calm ground (layoutCraft.ts § 6) */
+  /* 7. an advertised product is the hero (layoutCraft.ts § 8) */
+  const heroShare = frame.preset === 'a4' ? 0.25 : 0.38
+  for (const shot of measured.packshots) {
+    const share = (Math.min(shot.b, frame.height) - Math.max(shot.t, 0)) / frame.height
+    if (share < heroShare)
+      findings.push(
+        `Packshot: the product image is ${Math.round(share * 100)} % of the frame height; the advertised product is the hero at ${frame.preset === 'a4' ? '25–40' : '40–60'} %. Enlarge it (keep its proportions).`,
+      )
+  }
+
+  /* 8. the logo needs a calm ground (layoutCraft.ts § 6) */
   if (plate)
     for (const logo of measured.logos) {
       const lums: number[] = []
@@ -486,7 +500,7 @@ export function analyzeDesign(
         )
     }
 
-  /* 8. leftover space */
+  /* 9. leftover space */
   const empty = emptyBand(
     { ...bare, height: h },
     inks.flatMap((ink) => (ink ? [ink.box] : [])),

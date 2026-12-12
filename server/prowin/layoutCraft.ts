@@ -182,7 +182,8 @@ Name each frame after its concept.
   it"), embed that
   original image, unchanged, at its real proportions, standing on a surface of the photo or
   on a stamp/puzzle/swash device. On a product post the packshot is the hero: 40–60 % of the
-  frame height, beside or overlapping the headline group; elsewhere 25–40 %. Invitations,
+  frame height, beside or overlapping the headline group; elsewhere 25–40 %. Mark that <img>
+  with the attribute data-packshot, so the design check can measure it. Invitations,
   recruiting and offers without a named product get no packshot, even when the board has one.
   Only without one:
 - Without an approved packshot, the product area is quiet: a light tint field (#eef2f5 or
