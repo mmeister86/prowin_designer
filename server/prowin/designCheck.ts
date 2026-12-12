@@ -43,6 +43,8 @@ export interface TextLine {
 export interface Measured {
   lines: TextLine[]
   maxLineWidth: Record<number, number>
+  /** visible <img> elements and background images, frame pixels */
+  images: Box[]
 }
 
 export interface Pixels {
@@ -76,6 +78,31 @@ function marginFor(frame: Pick<Frame, 'preset' | 'width' | 'height'>): number {
       return 56
     default:
       return Math.round(Math.min(frame.width, frame.height) * 0.06)
+  }
+}
+
+interface TypeFloor {
+  /** how the format is named in findings */
+  name: string
+  headline: number
+  text: number
+  note: number
+}
+
+/** Minimum sizes from the type table (layoutCraft.ts § 2); none for custom frames. */
+function typeFloorFor(frame: Pick<Frame, 'preset'>): TypeFloor | undefined {
+  switch (frame.preset) {
+    case 'ig-post':
+      return { name: 'post', headline: 110, text: 30, note: 20 }
+    case 'ig-story':
+    case 'wa-status':
+      return { name: 'story', headline: 150, text: 38, note: 24 }
+    case 'fb-post':
+      return { name: 'Facebook post', headline: 84, text: 26, note: 18 }
+    case 'a4':
+      return { name: 'A4 page', headline: 64, text: 15, note: 10 }
+    default:
+      return undefined
   }
 }
 
@@ -150,11 +177,19 @@ function collectText(): Measured {
     })
     for (const r of rects) maxLineWidth[index] = Math.max(maxLineWidth[index] ?? 0, r.r - r.l)
   }
+  const images: Box[] = []
+  for (const el of document.body.querySelectorAll('*')) {
+    const cs = getComputedStyle(el)
+    if (cs.display === 'none' || cs.visibility === 'hidden' || Number(cs.opacity) === 0) continue
+    if (el.tagName !== 'IMG' && !cs.backgroundImage.includes('url(')) continue
+    const r = el.getBoundingClientRect()
+    if (r.width > 1 && r.height > 1) images.push({ l: r.left, t: r.top, r: r.right, b: r.bottom })
+  }
   for (const line of lines) {
     const own = blocks[line.block]
     line.related = blocks.flatMap((other, i) => (own && (own.contains(other) || other.contains(own)) ? [i] : []))
   }
-  return { lines, maxLineWidth }
+  return { lines, maxLineWidth, images }
 }
 
 interface Ink {
@@ -339,7 +374,46 @@ export function analyzeDesign(
       findings.push(`Widow: ${quote(line.text)} leaves a single short word on its last line. Rebalance the break.`)
   }
 
-  /* 5. leftover space */
+  const floor = typeFloorFor(frame)
+  if (floor && lines.length) {
+    const largest = Math.max(...lines.map((l) => l.size))
+    if (largest < floor.headline - 2)
+      findings.push(
+        `Type size: the largest text is ${largest} px; a ${floor.name} headline is at least ${floor.headline} px. Make the headline the poster.`,
+      )
+    const small = new Map<number, TextLine>()
+    let note: TextLine | undefined
+    for (const line of lines) {
+      if (KI_NOTE.test(line.text)) note = line
+      else if (line.size < floor.text - 1 && !small.has(line.size)) small.set(line.size, line)
+    }
+    for (const line of [...small.values()].slice(0, 3))
+      findings.push(
+        `Type size: ${quote(line.text)} is ${line.size} px; text on a ${floor.name} is at least ${floor.text} px (details, contact, benefits, labels). Enlarge it or cut words.`,
+      )
+    if (note && note.size < floor.note - 1)
+      findings.push(`Type size: the KI note is ${note.size} px; on a ${floor.name} it is at least ${floor.note} px.`)
+  }
+
+  /* 5. a story's photo carries it (layoutCraft.ts § 1) */
+  if (frame.height >= frame.width * 1.5) {
+    const photos = (measured.images ?? []).filter(
+      (b) => Math.min(b.r, frame.width) - Math.max(b.l, 0) >= frame.width * 0.5,
+    )
+    if (photos.length) {
+      const covered = new Array<boolean>(Math.ceil(frame.height / 8)).fill(false)
+      for (const b of photos)
+        for (let row = Math.max(0, Math.floor(b.t / 8)); row < Math.min(covered.length, Math.ceil(b.b / 8)); row++)
+          covered[row] = true
+      const share = Math.round((covered.filter(Boolean).length * 800) / frame.height)
+      if (share < 35)
+        findings.push(
+          `Photo: the photo covers ${share} % of the story height; on a story it takes 40–60 % (or runs full-bleed behind the text). Enlarge it.`,
+        )
+    }
+  }
+
+  /* 6. leftover space */
   const empty = emptyBand(
     { ...bare, height: h },
     inks.flatMap((ink) => (ink ? [ink.box] : [])),

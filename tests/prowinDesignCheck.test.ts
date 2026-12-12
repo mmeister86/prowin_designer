@@ -58,8 +58,17 @@ const INK: RGB = [35, 31, 32]
 const YELLOW: RGB = [247, 208, 63]
 const MAGENTA: RGB = [255, 0, 255]
 
-function check(frame: typeof POST | Record<string, unknown>, lines: TextLine[], full: Pixels, bare: Pixels) {
-  return analyzeDesign(frame as typeof POST, { lines, maxLineWidth: {} }, full, bare)
+/** Runs the check; type-size findings only when a test asks for them (most fixtures use small boxes). */
+function check(
+  frame: typeof POST | Record<string, unknown>,
+  lines: TextLine[],
+  full: Pixels,
+  bare: Pixels,
+  { sizes = false, images = [] as Box[] } = {},
+) {
+  return analyzeDesign(frame as typeof POST, { lines, maxLineWidth: {}, images }, full, bare).filter(
+    (f) => sizes || !f.startsWith('Type size'),
+  )
 }
 
 describe('proWIN design check', () => {
@@ -131,6 +140,44 @@ describe('proWIN design check', () => {
     expect(check(POST, [a, b], full, bare)).toEqual([expect.stringMatching(/^Collision: "Headline" runs into/)])
     expect(check(POST, [a, { ...b, rotated: true }], full, bare)).toEqual([])
     expect(check(POST, [{ ...a, related: [1, 2] }, b], full, bare)).toEqual([])
+  })
+
+  it('holds each format to the minimum sizes of the type table', () => {
+    const story = { preset: 'ig-story' as const, width: 1080, height: 1920 }
+    const bare = scene(1080, 1920)
+    const full = copy(bare)
+    const lines = [
+      text(full, { l: 80, t: 300, r: 800, b: 420 }, INK, { size: 120 }),
+      text(full, { l: 80, t: 600, r: 500, b: 630 }, INK, { text: 'Ideal als Nebenjob', size: 28, weight: 600 }),
+      text(full, { l: 80, t: 1500, r: 400, b: 1520 }, INK, {
+        text: 'Mit Unterstützung von KI erstellt',
+        size: 18,
+        weight: 400,
+      }),
+    ]
+    const findings = check(story, lines, full, bare, { sizes: true })
+    expect(findings).toEqual([
+      expect.stringMatching(/^Type size: the largest text is 120 px; a story headline is at least 150 px/),
+      expect.stringMatching(/^Type size: "Ideal als Nebenjob" is 28 px; text on a story is at least 38 px/),
+      expect.stringMatching(/^Type size: the KI note is 18 px; on a story it is at least 24 px/),
+    ])
+    /* the same headline is large enough on a post */
+    const postBare = scene(1080, 1080)
+    const postFull = copy(postBare)
+    const headline = text(postFull, { l: 80, t: 300, r: 800, b: 420 }, INK, { size: 120 })
+    expect(check(POST, [headline], postFull, postBare, { sizes: true })).toEqual([])
+  })
+
+  it('asks a story photo to take 40-60 % of the height', () => {
+    const story = { preset: 'ig-story' as const, width: 1080, height: 1920 }
+    const bare = scene(1080, 1920)
+    const full = copy(bare)
+    const lines = [text(full, { l: 80, t: 300, r: 800, b: 460 }, INK, { size: 160 })]
+    const small = check(story, lines, full, bare, { images: [{ l: 0, t: 700, r: 1080, b: 1180 }] })
+    expect(small).toEqual([expect.stringMatching(/^Photo: the photo covers 25 % of the story height/)])
+    /* a logo-sized image is not the photo; a full-bleed photo covers enough */
+    expect(check(story, lines, full, bare, { images: [{ l: 760, t: 1500, r: 1000, b: 1580 }] })).toEqual([])
+    expect(check(story, lines, full, bare, { images: [{ l: 0, t: 0, r: 1080, b: 1920 }] })).toEqual([])
   })
 
   it('reports a tall empty stretch of flat colour', () => {
