@@ -7,8 +7,8 @@ import { startServer, type Server } from './harness.ts'
 
 const ROOT = process.cwd()
 const CORE_FONTS = [
-  { package: 'sofia-sans', weights: [300, 500] },
-  { package: 'sofia-sans-condensed', weights: [700] },
+  { package: 'sofia-sans', weights: [300, 400, 500, 600, 700, 800, 900] },
+  { package: 'sofia-sans-condensed', weights: [700, 800] },
   { package: 'roboto', weights: [300, 500, 900] },
 ] as const
 const SUBSETS = ['latin', 'latin-ext'] as const
@@ -20,7 +20,7 @@ const fontFiles = CORE_FONTS.flatMap(({ package: family, weights }) =>
 
 describe('proWIN core font assets', () => {
   it('ships the exact pinned Latin and Latin-Ext WOFF2 sources with their licenses', () => {
-    expect(fontFiles).toHaveLength(12)
+    expect(fontFiles).toHaveLength(24)
     for (const { family, file } of fontFiles) {
       const publicBytes = readFileSync(path.join(ROOT, 'public', 'fonts', file))
       const sourceBytes = readFileSync(path.join(ROOT, 'node_modules', '@fontsource', family, 'files', file))
@@ -38,6 +38,20 @@ describe('proWIN core font assets', () => {
     expect(bytes.subarray(0, 4).toString('ascii')).toBe('wOF2')
     expect(readFileSync(path.join(ROOT, 'public', 'fonts', 'lt-kai-LICENSE'), 'utf8')).toContain(
       'SIL OPEN FONT LICENSE',
+    )
+  })
+
+  it('ships the Permanent Marker hand (Apache-2.0) with byte-identical Fontsource files', () => {
+    const file = 'permanent-marker-latin-400-normal.woff2'
+    const publicBytes = readFileSync(path.join(ROOT, 'public', 'fonts', file))
+    expect(publicBytes.subarray(0, 4).toString('ascii')).toBe('wOF2')
+    expect(
+      publicBytes.equals(
+        readFileSync(path.join(ROOT, 'node_modules', '@fontsource', 'permanent-marker', 'files', file)),
+      ),
+    ).toBe(true)
+    expect(readFileSync(path.join(ROOT, 'public', 'fonts', 'permanent-marker-LICENSE'), 'utf8')).toContain(
+      'Apache License',
     )
   })
 

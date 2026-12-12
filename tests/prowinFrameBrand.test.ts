@@ -15,7 +15,12 @@ describe('frame brand normalization', () => {
       expect(normalizeFrameHtml(result, origin)).toBe(result)
       expect(result).toContain('--prowin-ci-hellblau:#19b4e9')
       expect(result).toContain(`${origin}/fonts/sofia-sans-latin-300-normal.woff2`)
-      expect(result.match(/@font-face/g)).toHaveLength(15)
+      expect(result.match(/@font-face/g)).toHaveLength(28)
+      expect(result).toContain(`${origin}/fonts/sofia-sans-condensed-latin-800-normal.woff2`)
+      expect(result).toContain("--prowin-font-display:'Sofia Sans Condensed'")
+      expect(result).toContain('html{font-synthesis-weight:none}')
+      expect(result).toContain("--prowin-font-brush:'LT Kai'")
+      expect(result).toContain("--prowin-font-hand:'Permanent Marker'")
     },
   )
 
