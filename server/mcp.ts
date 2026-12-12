@@ -15,6 +15,7 @@ import * as workspaces from './workspaces.ts'
 import { auth, getUserName, isBanned } from './auth.ts'
 import { capture, captureThrottled } from './analytics.ts'
 import { renderFrame } from './screenshot.ts'
+import { designCheckText } from './prowin/designCheck.ts'
 import { primeImage } from './previews.ts'
 import { DOOP_GUIDE, GUIDE_TOPICS } from './guide.ts'
 import { effectiveSafeZone, safeZoneSource } from '../shared/prowin/safeZones.ts'
@@ -1345,6 +1346,7 @@ export function buildMcpServer(owner?: string, ownerId?: string): McpServer {
         const png = await renderFrame(f, scale ?? 1)
         /* Reuse this render for subsequent thumbnail requests. */
         primeImage(f, scale ?? 1, png)
+        const check = await designCheckText(f)
         return withFeedback(
           {
             content: [
@@ -1353,6 +1355,7 @@ export function buildMcpServer(owner?: string, ownerId?: string): McpServer {
                 type: 'text' as const,
                 text: `Screenshot of “${f.name}” (${f.width}×${f.height}@${scale ?? 1}x, html ${f.html.length} bytes)`,
               },
+              ...(check ? [{ type: 'text' as const, text: check }] : []),
             ],
           },
           f.canvasId,

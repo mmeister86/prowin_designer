@@ -1,0 +1,146 @@
+import { describe, expect, it } from 'vitest'
+import { analyzeDesign, formatFindings, type Box, type Pixels, type TextLine } from '../server/prowin/designCheck.ts'
+
+type RGB = [number, number, number]
+
+function canvas(width: number, height: number, fill: RGB): Pixels {
+  const data = Buffer.alloc(width * height * 3)
+  for (let i = 0; i < width * height; i++) data.set(fill, i * 3)
+  return { data, width, height }
+}
+
+/** A calm photo stand-in: a soft left-to-right gradient, never one flat colour. */
+function scene(width: number, height: number): Pixels {
+  const px = canvas(width, height, WHITE)
+  for (let y = 0; y < height; y++)
+    for (let x = 0; x < width; x++) {
+      const v = 225 + Math.round((30 * x) / width)
+      px.data.set([v, v, v], (y * width + x) * 3)
+    }
+  return px
+}
+
+function copy(px: Pixels): Pixels {
+  return { ...px, data: Buffer.from(px.data) }
+}
+
+function paint(px: Pixels, box: Box, color: RGB): void {
+  for (let y = box.t; y < box.b; y++) for (let x = box.l; x < box.r; x++) px.data.set(color, (y * px.width + x) * 3)
+}
+
+/** A text run: its glyphs are a solid magenta block in the mask render, absent in `bare`. */
+function text(
+  full: Pixels,
+  box: Box,
+  color: RGB,
+  over: Partial<TextLine> = {},
+  block = Math.floor(Math.random() * 1e6),
+): TextLine {
+  paint(full, box, MAGENTA)
+  const size = over.size ?? box.b - box.t
+  return {
+    text: 'Komm in mein Team',
+    family: 'Sofia Sans',
+    weight: 900,
+    size,
+    rgba: [...color, 1],
+    block,
+    related: [block],
+    rects: [box],
+    rotated: false,
+    ...over,
+  }
+}
+
+const POST = { preset: 'ig-post' as const, width: 1080, height: 1080 }
+const WHITE: RGB = [255, 255, 255]
+const INK: RGB = [35, 31, 32]
+const YELLOW: RGB = [247, 208, 63]
+const MAGENTA: RGB = [255, 0, 255]
+
+function check(frame: typeof POST | Record<string, unknown>, lines: TextLine[], full: Pixels, bare: Pixels) {
+  return analyzeDesign(frame as typeof POST, { lines, maxLineWidth: {} }, full, bare)
+}
+
+describe('proWIN design check', () => {
+  it('passes dark text on white inside the margins', () => {
+    const bare = scene(1080, 1080)
+    const full = copy(bare)
+    const lines = [text(full, { l: 80, t: 100, r: 700, b: 220 }, INK)]
+    expect(check(POST, lines, full, bare)).toEqual([])
+    expect(formatFindings([])).toMatch(/no measurable issues/)
+  })
+
+  it('reports yellow text on white as low contrast, measured behind its glyphs', () => {
+    const bare = scene(1080, 1080)
+    const full = copy(bare)
+    const lines = [text(full, { l: 80, t: 100, r: 700, b: 190 }, YELLOW, { family: 'LT Kai', weight: 400 })]
+    const findings = check(POST, lines, full, bare)
+    expect(findings).toHaveLength(1)
+    expect(findings[0]).toMatch(/^Low contrast: "Komm in mein Team" \(LT Kai 90px, #f7d03f\) reaches only 1\.\d:1/)
+  })
+
+  it('reports small text on a busy photo area', () => {
+    const bare = canvas(1080, 1080, WHITE)
+    for (let x = 0; x < 1080; x += 6) paint(bare, { l: x, t: 600, r: x + 3, b: 700 }, [20, 20, 20])
+    const full = canvas(1080, 1080, WHITE)
+    full.data.set(bare.data)
+    const lines = [text(full, { l: 100, t: 630, r: 500, b: 662 }, WHITE, { weight: 400 })]
+    expect(check(POST, lines, full, bare).join('\n')).toMatch(/Low contrast|Busy background/)
+  })
+
+  it('keeps story text out of the platform safe zones', () => {
+    const story = { preset: 'ig-story' as const, width: 1080, height: 1920 }
+    const bare = scene(1080, 1920)
+    const full = copy(bare)
+    const lines = [text(full, { l: 80, t: 120, r: 600, b: 180 }, INK, { size: 60 })]
+    const findings = check(story, lines, full, bare)
+    expect(findings).toEqual([expect.stringMatching(/^Safe zone: .* top safe zone \(200 px\)/)])
+  })
+
+  it('holds the margin for text but lets the KI note stand in the margin zone', () => {
+    const bare = scene(1080, 1080)
+    const full = copy(bare)
+    const lines = [
+      text(full, { l: 40, t: 300, r: 600, b: 340 }, INK, { weight: 400 }),
+      text(full, { l: 56, t: 990, r: 400, b: 1012 }, INK, { text: 'Mit Unterstützung von KI erstellt', weight: 400 }),
+    ]
+    const findings = check(POST, lines, full, bare)
+    expect(findings).toEqual([expect.stringMatching(/^Margin: "Komm in mein Team" comes within 40 px/)])
+  })
+
+  it('flags fonts the frame does not host and too many sizes', () => {
+    const bare = scene(1080, 1080)
+    const full = copy(bare)
+    const lines = [100, 90, 80, 70, 60, 50, 40].map((size, i) =>
+      text(full, { l: 100, t: 100 + i * 120, r: 400, b: 100 + i * 120 + size }, INK, {
+        size,
+        ...(i === 0 ? { family: 'Roboto', weight: 700 } : {}),
+      }),
+    )
+    const findings = check(POST, lines, full, bare).join('\n')
+    expect(findings).toMatch(/Font: Roboto 700 is not hosted/)
+    expect(findings).toMatch(/Type scale: 7 sizes/)
+  })
+
+  it('reports colliding text blocks but not rotated ribbons or nested blocks', () => {
+    const bare = scene(1080, 1080)
+    const full = copy(bare)
+    const a = text(full, { l: 100, t: 100, r: 600, b: 200 }, INK, { text: 'Headline' }, 1)
+    const b = text(full, { l: 300, t: 150, r: 800, b: 230 }, INK, { text: 'Brush line' }, 2)
+    expect(check(POST, [a, b], full, bare)).toEqual([expect.stringMatching(/^Collision: "Headline" runs into/)])
+    expect(check(POST, [a, { ...b, rotated: true }], full, bare)).toEqual([])
+    expect(check(POST, [{ ...a, related: [1, 2] }, b], full, bare)).toEqual([])
+  })
+
+  it('reports a tall empty stretch of flat colour', () => {
+    const bare = canvas(1080, 1920, WHITE)
+    paint(bare, { l: 0, t: 0, r: 1080, b: 900 }, [40, 120, 200])
+    for (let x = 0; x < 1080; x += 10) paint(bare, { l: x, t: 0, r: x + 5, b: 900 }, [200, 120, 40])
+    const full = canvas(1080, 1920, WHITE)
+    full.data.set(bare.data)
+    const lines = [text(full, { l: 80, t: 940, r: 700, b: 1040 }, INK)]
+    const findings = check({ preset: 'ig-story', width: 1080, height: 1920 }, lines, full, bare)
+    expect(findings).toEqual([expect.stringMatching(/^Empty stretch: y 1040–1920 px \(46 % of the height\)/)])
+  })
+})

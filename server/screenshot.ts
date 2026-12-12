@@ -103,7 +103,7 @@ export async function openIsolatedPage(): Promise<IsolatedPage> {
   }
 }
 
-async function loadFramePage(
+export async function loadFramePage(
   frame: Frame,
   opts: { viewport?: { width: number; height: number; deviceScaleFactor: number }; settleFonts?: boolean } = {},
 ): Promise<IsolatedPage> {
