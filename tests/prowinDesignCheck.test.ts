@@ -66,7 +66,7 @@ function check(
   bare: Pixels,
   { sizes = false, images = [] as Box[] } = {},
 ) {
-  return analyzeDesign(frame as typeof POST, { lines, maxLineWidth: {}, images }, full, bare).filter(
+  return analyzeDesign(frame as typeof POST, { lines, images }, full, bare).filter(
     (f) => sizes || !f.startsWith('Type size'),
   )
 }
@@ -178,6 +178,29 @@ describe('proWIN design check', () => {
     /* a logo-sized image is not the photo; a full-bleed photo covers enough */
     expect(check(story, lines, full, bare, { images: [{ l: 760, t: 1500, r: 1000, b: 1580 }] })).toEqual([])
     expect(check(story, lines, full, bare, { images: [{ l: 0, t: 0, r: 1080, b: 1920 }] })).toEqual([])
+  })
+
+  it('finds a widow even when the last word is its own inline run', () => {
+    const bare = scene(1080, 1080)
+    const full = copy(bare)
+    const lead = text(
+      full,
+      { l: 80, t: 600, r: 620, b: 640 },
+      INK,
+      {
+        text: 'Persönliche Einarbeitung durch',
+        size: 36,
+        weight: 400,
+      },
+      7,
+    )
+    const last = text(full, { l: 80, t: 650, r: 165, b: 690 }, INK, { text: 'mich', size: 36, weight: 800 }, 7)
+    expect(check(POST, [lead, last], full, bare)).toEqual([
+      expect.stringMatching(/^Widow: "Persönliche Einarbeitung durch mich" leaves a single short word/),
+    ])
+    /* one line, or a last line of real length, is fine */
+    expect(check(POST, [lead], full, bare)).toEqual([])
+    expect(check(POST, [lead, { ...last, rects: [{ l: 80, t: 650, r: 400, b: 690 }] }], full, bare)).toEqual([])
   })
 
   it('reports a tall empty stretch of flat colour', () => {

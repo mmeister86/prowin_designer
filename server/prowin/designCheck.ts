@@ -42,7 +42,6 @@ export interface TextLine {
 
 export interface Measured {
   lines: TextLine[]
-  maxLineWidth: Record<number, number>
   /** visible <img> elements and background images, frame pixels */
   images: Box[]
 }
@@ -131,7 +130,6 @@ function hex([r, g, b]: [number, number, number, number]): string {
 function collectText(): Measured {
   const lines: TextLine[] = []
   const blocks: Element[] = []
-  const maxLineWidth: Record<number, number> = {}
   const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT)
   while (walker.nextNode()) {
     const node = walker.currentNode
@@ -175,7 +173,6 @@ function collectText(): Measured {
       rects,
       rotated,
     })
-    for (const r of rects) maxLineWidth[index] = Math.max(maxLineWidth[index] ?? 0, r.r - r.l)
   }
   const images: Box[] = []
   for (const el of document.body.querySelectorAll('*')) {
@@ -189,7 +186,7 @@ function collectText(): Measured {
     const own = blocks[line.block]
     line.related = blocks.flatMap((other, i) => (own && (own.contains(other) || other.contains(own)) ? [i] : []))
   }
-  return { lines, maxLineWidth, images }
+  return { lines, images }
 }
 
 interface Ink {
@@ -366,12 +363,28 @@ export function analyzeDesign(
   const sizes = [...new Set(lines.map((l) => l.size))].sort((a, b) => b - a)
   if (sizes.length > MAX_SIZES)
     findings.push(`Type scale: ${sizes.length} sizes (${sizes.join('/')} px); use at most ${MAX_SIZES}.`)
-  for (const line of lines) {
-    if (line.rects.length < 2 || line.text.split(/\s+/).length < 3) continue
-    const last = line.rects[line.rects.length - 1]!
-    const widest = measured.maxLineWidth[line.block] ?? 0
-    if (widest > 0 && last.r - last.l < widest * 0.18)
-      findings.push(`Widow: ${quote(line.text)} leaves a single short word on its last line. Rebalance the break.`)
+  /* widows are judged per block: a bold last word is its own run but sits on the block's line */
+  const blocks = new Map<number, TextLine[]>()
+  for (const line of lines) if (!line.rotated) blocks.set(line.block, [...(blocks.get(line.block) ?? []), line])
+  for (const runs of blocks.values()) {
+    const whole = runs.map((r) => r.text).join(' ')
+    if (whole.split(/\s+/).length < 3) continue
+    const size = Math.max(...runs.map((r) => r.size))
+    const rows: Box[] = []
+    for (const rect of runs.flatMap((r) => r.rects)) {
+      const mid = (rect.t + rect.b) / 2
+      const row = rows.find((r) => Math.abs((r.t + r.b) / 2 - mid) < size * 0.4)
+      if (row) {
+        row.l = Math.min(row.l, rect.l)
+        row.r = Math.max(row.r, rect.r)
+      } else rows.push({ ...rect })
+    }
+    if (rows.length < 2) continue
+    rows.sort((a, b) => a.t - b.t)
+    const last = rows[rows.length - 1]!
+    const widest = Math.max(...rows.map((r) => r.r - r.l))
+    if (last.r - last.l < widest * 0.18)
+      findings.push(`Widow: ${quote(whole)} leaves a single short word on its last line. Rebalance the break.`)
   }
 
   const floor = typeFloorFor(frame)
