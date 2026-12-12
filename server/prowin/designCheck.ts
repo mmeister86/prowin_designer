@@ -44,6 +44,8 @@ export interface Measured {
   lines: TextLine[]
   /** visible <img> elements and background images, frame pixels */
   images: Box[]
+  /** logo images (alt or class names a logo), marked data-check-logo in the page */
+  logos: Box[]
 }
 
 export interface Pixels {
@@ -56,6 +58,8 @@ export interface Pixels {
 const MAX_FINDINGS = 10
 const MAX_CHECK_HEIGHT = 4000
 const MAX_SIZES = 6
+/** luminance spread behind a logo above which its claim line stops reading */
+const LOGO_BUSY = 0.1
 const KI_NOTE = /Mit Unterstützung von KI/i
 
 /** Hosted family → weights, from the faces frameBrand.ts injects. */
@@ -175,18 +179,24 @@ function collectText(): Measured {
     })
   }
   const images: Box[] = []
+  const logos: Box[] = []
   for (const el of document.body.querySelectorAll('*')) {
     const cs = getComputedStyle(el)
     if (cs.display === 'none' || cs.visibility === 'hidden' || Number(cs.opacity) === 0) continue
     if (el.tagName !== 'IMG' && !cs.backgroundImage.includes('url(')) continue
     const r = el.getBoundingClientRect()
-    if (r.width > 1 && r.height > 1) images.push({ l: r.left, t: r.top, r: r.right, b: r.bottom })
+    if (r.width <= 1 || r.height <= 1) continue
+    const box = { l: r.left, t: r.top, r: r.right, b: r.bottom }
+    if (el instanceof HTMLImageElement && /logo/i.test(`${el.alt} ${el.className}`)) {
+      el.setAttribute('data-check-logo', '')
+      logos.push(box)
+    } else images.push(box)
   }
   for (const line of lines) {
     const own = blocks[line.block]
     line.related = blocks.flatMap((other, i) => (own && (own.contains(other) || other.contains(own)) ? [i] : []))
   }
-  return { lines, images }
+  return { lines, images, logos }
 }
 
 interface Ink {
@@ -287,6 +297,8 @@ export function analyzeDesign(
   mask: Pixels,
   /** render with every glyph transparent */
   bare: Pixels,
+  /** `bare` with the logos hidden: what stands behind them */
+  plate?: Pixels,
 ): string[] {
   const findings: string[] = []
   const { lines } = measured
@@ -426,7 +438,25 @@ export function analyzeDesign(
     }
   }
 
-  /* 6. leftover space */
+  /* 6. the logo needs a calm ground (layoutCraft.ts § 6) */
+  if (plate)
+    for (const logo of measured.logos) {
+      const lums: number[] = []
+      for (let y = Math.max(0, Math.floor(logo.t)); y < Math.min(plate.height, Math.ceil(logo.b)); y += 2)
+        for (let x = Math.max(0, Math.floor(logo.l)); x < Math.min(plate.width, Math.ceil(logo.r)); x += 2) {
+          const i = (y * plate.width + x) * 3
+          lums.push(luminance(plate.data[i] ?? 0, plate.data[i + 1] ?? 0, plate.data[i + 2] ?? 0))
+        }
+      if (lums.length < 12) continue
+      const mean = lums.reduce((a, b) => a + b, 0) / lums.length
+      const busy = Math.sqrt(lums.reduce((a, b) => a + (b - mean) ** 2, 0) / lums.length)
+      if (busy > LOGO_BUSY)
+        findings.push(
+          `Logo: the logo sits on a busy part of the photo (x ${Math.round(logo.l)}, y ${Math.round(logo.t)}); its fine lettering gets lost. Put it on a calm, light area, a white strip or a solid field.`,
+        )
+    }
+
+  /* 7. leftover space */
   const empty = emptyBand(
     { ...bare, height: h },
     inks.flatMap((ink) => (ink ? [ink.box] : [])),
@@ -470,7 +500,15 @@ export async function designCheckText(frame: Frame): Promise<string | undefined>
       const mask = await capture(page, frame)
       await style.evaluate((el, css) => (el.textContent = css), glyphs('transparent'))
       const bare = await capture(page, frame)
-      const findings = analyzeDesign(frame, measured, mask, bare)
+      let plate: Pixels | undefined
+      if (measured.logos.length) {
+        await style.evaluate(
+          (el, css) => (el.textContent = css),
+          `${glyphs('transparent')}[data-check-logo]{visibility:hidden!important}`,
+        )
+        plate = await capture(page, frame)
+      }
+      const findings = analyzeDesign(frame, measured, mask, bare, plate)
       console.log(
         `[design-check] frame=${frame.id} findings=${findings.length}${findings.length ? ` kinds=${[...new Set(findings.map((f) => f.split(':')[0]))].join(',')}` : ''}`,
       )

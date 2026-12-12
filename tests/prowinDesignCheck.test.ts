@@ -64,9 +64,9 @@ function check(
   lines: TextLine[],
   full: Pixels,
   bare: Pixels,
-  { sizes = false, images = [] as Box[] } = {},
+  { sizes = false, images = [] as Box[], logos = [] as Box[], plate = undefined as Pixels | undefined } = {},
 ) {
-  return analyzeDesign(frame as typeof POST, { lines, images }, full, bare).filter(
+  return analyzeDesign(frame as typeof POST, { lines, images, logos }, full, bare, plate).filter(
     (f) => sizes || !f.startsWith('Type size'),
   )
 }
@@ -201,6 +201,19 @@ describe('proWIN design check', () => {
     /* one line, or a last line of real length, is fine */
     expect(check(POST, [lead], full, bare)).toEqual([])
     expect(check(POST, [lead, { ...last, rects: [{ l: 80, t: 650, r: 400, b: 690 }] }], full, bare)).toEqual([])
+  })
+
+  it('asks for a calm ground behind the logo', () => {
+    const bare = scene(1080, 1080)
+    const full = copy(bare)
+    const lines = [text(full, { l: 80, t: 100, r: 700, b: 220 }, INK)]
+    const logo = { l: 780, t: 940, r: 1000, b: 1000 }
+    const busy = copy(bare)
+    for (let x = 780; x < 1000; x += 8) paint(busy, { l: x, t: 940, r: x + 4, b: 1000 }, [30, 60, 40])
+    expect(check(POST, lines, full, bare, { logos: [logo], plate: busy })).toEqual([
+      expect.stringMatching(/^Logo: the logo sits on a busy part of the photo/),
+    ])
+    expect(check(POST, lines, full, bare, { logos: [logo], plate: copy(bare) })).toEqual([])
   })
 
   it('reports a tall empty stretch of flat colour', () => {
