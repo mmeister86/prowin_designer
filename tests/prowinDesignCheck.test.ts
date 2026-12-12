@@ -77,10 +77,11 @@ function check(
     images = [] as Box[],
     logos = [] as Box[],
     packshots = [] as Box[],
+    logoNames = [] as string[],
     plate = undefined as Pixels | undefined,
   } = {},
 ) {
-  return analyzeDesign(frame as typeof POST, { lines, images, logos, packshots }, full, bare, plate).filter(
+  return analyzeDesign(frame as typeof POST, { lines, images, logos, packshots, logoNames }, full, bare, plate).filter(
     (f) => sizes || !f.startsWith('Type size'),
   )
 }
@@ -284,6 +285,27 @@ describe('proWIN design check', () => {
       expect.stringMatching(/^Packshot: the product image is 22 % of the frame height/),
     ])
     expect(check(POST, lines, full, bare, { packshots: [{ l: 760, t: 420, r: 1000, b: 960 }] })).toEqual([])
+  })
+
+  it('keeps a product world in its own colours', () => {
+    const bare = scene(1080, 1080)
+    paint(bare, { l: 0, t: 600, r: 1080, b: 1080 }, YELLOW)
+    const full = copy(bare)
+    const lines = [text(full, { l: 80, t: 100, r: 700, b: 220 }, INK)]
+    const colour = (findings: string[]) => findings.filter((f) => f.startsWith('Colour'))
+    const reinigung = ['proWIN Symbiontische Reinigung Logo']
+    expect(colour(check(POST, lines, full, bare, { logoNames: reinigung }))).toEqual([
+      expect.stringMatching(/^Colour: yourday yellow covers 44 % of a symbiotische Reinigung design/),
+    ])
+    expect(colour(check(POST, lines, full, bare, { logoNames: ['proWIN international'] }))).toEqual([])
+    const blue = scene(1080, 1080)
+    paint(blue, { l: 0, t: 600, r: 1080, b: 1080 }, [21, 103, 157])
+    const blueFull = copy(blue)
+    const blueLines = [text(blueFull, { l: 80, t: 100, r: 700, b: 220 }, INK)]
+    expect(colour(check(POST, blueLines, blueFull, blue, { logoNames: ['new wellness Logo'] }))).toEqual([
+      expect.stringMatching(/^Colour: reinigung blue covers 44 % of a new wellness design/),
+    ])
+    expect(colour(check(POST, blueLines, blueFull, blue, { logoNames: reinigung }))).toEqual([])
   })
 
   it('reports a tall empty stretch of flat colour', () => {

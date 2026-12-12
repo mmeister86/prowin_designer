@@ -48,6 +48,8 @@ export interface Measured {
   logos: Box[]
   /** product images the agent marked data-packshot (layoutCraft.ts § 8) */
   packshots: Box[]
+  /** alt and class text of the logos: names the product world */
+  logoNames: string[]
 }
 
 export interface Pixels {
@@ -183,6 +185,7 @@ function collectText(): Measured {
   const images: Box[] = []
   const logos: Box[] = []
   const packshots: Box[] = []
+  const logoNames: string[] = []
   for (const el of document.body.querySelectorAll('*')) {
     const cs = getComputedStyle(el)
     if (cs.display === 'none' || cs.visibility === 'hidden' || Number(cs.opacity) === 0) continue
@@ -191,16 +194,17 @@ function collectText(): Measured {
     if (r.width <= 1 || r.height <= 1) continue
     const box = { l: r.left, t: r.top, r: r.right, b: r.bottom }
     if (el.hasAttribute('data-packshot')) packshots.push(box)
-    if (el instanceof HTMLImageElement && /logo/i.test(`${el.alt} ${el.className}`)) {
+    if (el instanceof HTMLImageElement && /logo|prowin/i.test(`${el.alt} ${el.className}`)) {
       el.setAttribute('data-check-logo', '')
       logos.push(box)
+      logoNames.push(`${el.alt} ${el.className}`)
     } else images.push(box)
   }
   for (const line of lines) {
     const own = blocks[line.block]
     line.related = blocks.flatMap((other, i) => (own && (own.contains(other) || other.contains(own)) ? [i] : []))
   }
-  return { lines, images, logos, packshots }
+  return { lines, images, logos, packshots, logoNames }
 }
 
 interface Ink {
@@ -482,7 +486,46 @@ export function analyzeDesign(
       )
   }
 
-  /* 8. the logo needs a calm ground (layoutCraft.ts § 6) */
+  /* 8. a product world keeps its colours (layoutCraft.ts § 3) */
+  const names = measured.logoNames.join(' ')
+  const foreign = /reinigung/i.test(names)
+    ? {
+        world: 'symbiotische Reinigung',
+        colour: 'yourday yellow',
+        rgb: [247, 208, 63],
+        use: 'blue, hellblau and white',
+      }
+    : /wellness/i.test(names)
+      ? {
+          world: 'new wellness',
+          colour: 'reinigung blue',
+          rgb: [21, 103, 157],
+          use: 'wellness orange and warm neutrals',
+        }
+      : undefined
+  if (foreign) {
+    let hits = 0
+    let total = 0
+    for (let y = 0; y < h; y += 4)
+      for (let x = 0; x < bare.width; x += 4) {
+        const i = (y * bare.width + x) * 3
+        total++
+        if (
+          Math.abs((bare.data[i] ?? 0) - foreign.rgb[0]!) +
+            Math.abs((bare.data[i + 1] ?? 0) - foreign.rgb[1]!) +
+            Math.abs((bare.data[i + 2] ?? 0) - foreign.rgb[2]!) <
+          45
+        )
+          hits++
+      }
+    const share = total ? hits / total : 0
+    if (share > 0.12)
+      findings.push(
+        `Colour: ${foreign.colour} covers ${Math.round(share * 100)} % of a ${foreign.world} design; that world speaks in ${foreign.use}. Recolour its fields.`,
+      )
+  }
+
+  /* 9. the logo needs a calm ground (layoutCraft.ts § 6) */
   if (plate)
     for (const logo of measured.logos) {
       const lums: number[] = []
@@ -500,7 +543,7 @@ export function analyzeDesign(
         )
     }
 
-  /* 9. leftover space */
+  /* 10. leftover space */
   const empty = emptyBand(
     { ...bare, height: h },
     inks.flatMap((ink) => (ink ? [ink.box] : [])),
