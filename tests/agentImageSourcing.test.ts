@@ -21,7 +21,7 @@ const actions = await import('../server/actions.ts')
 const { env } = await import('../server/env.ts')
 const { createRedactionSession } = await import('../server/prowin/redact.ts')
 const { FRAME_IMAGE_RULE, MAX_UPLOADS_PER_RUN } = await import('../server/prowin/agentImages.ts')
-const { PROWIN_LAYOUT_CRAFT } = await import('../server/prowin/layoutCraft.ts')
+const { PROWIN_DESIGN_QUALITY, PROWIN_LAYOUT_CRAFT } = await import('../server/prowin/layoutCraft.ts')
 
 const CANVAS = 'img-sourcing-canvas'
 const LOGO = 'https://prowin.net/files/prowin-data/img/logos/prowin/logo-prowin-international.svg'
@@ -121,6 +121,15 @@ describe('Resident image guidance', () => {
 
   it('carries the proWIN layout craft rules', () => {
     expect(resident.RESIDENT_SYSTEM).toContain(PROWIN_LAYOUT_CRAFT)
+  })
+
+  it('replaces the upstream web-design advice with the proWIN design system', () => {
+    expect(resident.RESIDENT_SYSTEM).toContain(PROWIN_DESIGN_QUALITY)
+    /* upstream landing-page taste contradicted the brand: Roboto ban, invented mood palettes */
+    expect(resident.RESIDENT_SYSTEM).not.toMatch(/Avoid the default\s+faces everyone reaches for/)
+    expect(resident.RESIDENT_SYSTEM).not.toMatch(/commit to a MOOD/)
+    expect(tool('generate_image')?.description).toMatch(/photographic/i)
+    expect(tool('generate_image')?.description).not.toMatch(/abstract hero art/i)
   })
 })
 

@@ -23,10 +23,11 @@ import * as imageSearch from './imageSearch.ts'
 import * as imageGen from './imageGen.ts'
 import { requestImageForAgent } from './prowin/imageRequestTool.ts'
 import { waitForImageRequestsIn } from './prowin/imageRequests.ts'
-import { PROWIN_LAYOUT_CRAFT } from './prowin/layoutCraft.ts'
+import { PROWIN_DESIGN_QUALITY, PROWIN_LAYOUT_CRAFT } from './prowin/layoutCraft.ts'
+import { designCheckText } from './prowin/designCheck.ts'
 import * as agentImages from './prowin/agentImages.ts'
 import * as backgrounds from './backgrounds.ts'
-import { DESIGN_BRIEF, DESIGN_QUALITY, SAFE_ZONE_GUIDE, TEMPLATE_GUIDE } from './guide.ts'
+import { DESIGN_BRIEF, SAFE_ZONE_GUIDE, TEMPLATE_GUIDE } from './guide.ts'
 import { describeSafeZone } from '../shared/prowin/safeZones.ts'
 import { OPTIONAL_FEATURES } from '../shared/prowin/features.ts'
 import { describeInspiration, INSPIRATION_USAGE_NOTE, searchInspiration } from './inspiration.ts'
@@ -138,7 +139,7 @@ ${TEMPLATE_GUIDE}
 ${SAFE_ZONE_GUIDE}
 
 Design quality — the bar for anything you originate or restyle (global brand rules take precedence, then compatible canvas guidelines and pinned style references, then this general advice; a frame you are only editing keeps its established direction where compatible with global brand rules):
-${DESIGN_QUALITY}
+${PROWIN_DESIGN_QUALITY}
 
 ${PROWIN_LAYOUT_CRAFT}
 
@@ -1679,6 +1680,10 @@ export async function execTool(
         const blocks = runState.vision
           ? await frameImageBlocks({ ...f, html: runState.redaction.redact(f.html ?? '') })
           : `Screenshot skipped: the selected model cannot view images. Frame "${redactPii(f.name)}" is ${f.width}×${f.height}px. Verify your work with get_frame_html and inspect_frame instead.`
+        if (runState.vision && typeof blocks !== 'string') {
+          const check = await designCheckText({ ...f, html: runState.redaction.redact(f.html ?? '') })
+          if (check) blocks.push({ type: 'text', text: check })
+        }
         if (runState.mutatedFrames.has(input.frame_id)) {
           runState.verifiedFrames.add(input.frame_id)
         }

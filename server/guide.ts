@@ -7,7 +7,7 @@ import { AGENT_ROLES } from '../shared/agents.ts'
 import { OPTIONAL_FEATURES } from '../shared/prowin/features.ts'
 import { PROWIN_BRAND_PROMPT } from './prowin/brand.ts'
 import { FRAME_IMAGE_RULE } from './prowin/agentImages.ts'
-import { PROWIN_LAYOUT_CRAFT } from './prowin/layoutCraft.ts'
+import { PROWIN_DESIGN_QUALITY, PROWIN_LAYOUT_CRAFT } from './prowin/layoutCraft.ts'
 
 export const GUIDE_TOPICS = ['doop-instructions'] as const
 
@@ -437,7 +437,7 @@ commit to directions, then deliver a choice:
 
 ## Design quality
 
-${DESIGN_QUALITY}
+${PROWIN_DESIGN_QUALITY}
 - Reference sites: design from an existing source frame or supplied screenshots.
   External agents can use their own browser or web-access tools. Work only from content
   you actually observe; otherwise ask for screenshots or an HTML export instead of
