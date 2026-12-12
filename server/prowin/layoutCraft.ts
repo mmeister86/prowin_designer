@@ -131,7 +131,10 @@ Allowed, at most three device types per design (the shape kit in § 4a counts):
 - Arrow: the hand-drawn arrow from § 4a, pointing from a marker note to the CTA, the
   product area or the photo.
 Forbidden: pill buttons, chips, tags, floating rounded cards, drop shadows, checkmark icon
-lists, hairline dividers, input or app UI imitations. A graphic cannot be clicked.
+lists, hairline dividers, input or app UI imitations, and labelled info grids or columns
+("Wann / Wo / Anmeldung" with values under each label, tables): that is a web page. Facts read
+as a sentence or as stacked lines, the date carried by a stamp, a numeral or a band. A graphic
+cannot be clicked.
 - CTA: marker hand on a ribbon or the ground, or text 800 at subline size with "→".
 - Contact: name (800) and one line (place · channel), part of the closing group.
 
@@ -177,7 +180,8 @@ Name each frame after its concept.
 - Packshot first: if your request or a reference board lists an image of the product on the
   requester's own board (get_reference shows "Your own image: you may embed it"), embed that
   original image, unchanged, at its real proportions, standing on a surface of the photo or
-  on a stamp/puzzle/swash device. Only without one:
+  on a stamp/puzzle/swash device. On a product post the packshot is the hero: 40–60 % of the
+  frame height, beside or overlapping the headline group; elsewhere 25–40 %. Only without one:
 - Without an approved packshot, the product area is quiet: a light tint field (#eef2f5 or
   white at 70 % on a colour ground) at the product's real proportions with one caption-size
   label "Packshot <product name>" in near-black at 75 % opacity. It stands where the product
