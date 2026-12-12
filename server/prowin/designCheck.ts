@@ -438,7 +438,27 @@ export function analyzeDesign(
     }
   }
 
-  /* 6. the logo needs a calm ground (layoutCraft.ts § 6) */
+  /* 6. text sits on a photo or beside it, never half over its edge (ribbons are exempt) */
+  lines.forEach((line, i) => {
+    const ink = inks[i]
+    /* text on its own flat plate (a packshot area, a note) carries the plate across the edge */
+    if (!ink || line.rotated || ink.busy < 0.03) return
+    const { box } = ink
+    const area = (box.r - box.l) * (box.b - box.t)
+    for (const img of measured.images) {
+      const w = Math.min(box.r, img.r) - Math.max(box.l, img.l)
+      const hh = Math.min(box.b, img.b) - Math.max(box.t, img.t)
+      const share = w > 0 && hh > 0 ? (w * hh) / area : 0
+      if (share > 0.04 && share < 0.96) {
+        findings.push(
+          `Photo edge: ${quote(line.text)} hangs over the edge of a photo (${Math.round(share * 100)} % of its letters on it). Keep it fully on the photo or fully beside it.`,
+        )
+        return
+      }
+    }
+  })
+
+  /* 7. the logo needs a calm ground (layoutCraft.ts § 6) */
   if (plate)
     for (const logo of measured.logos) {
       const lums: number[] = []
@@ -456,7 +476,7 @@ export function analyzeDesign(
         )
     }
 
-  /* 7. leftover space */
+  /* 8. leftover space */
   const empty = emptyBand(
     { ...bare, height: h },
     inks.flatMap((ink) => (ink ? [ink.box] : [])),
@@ -482,6 +502,18 @@ export function formatFindings(findings: string[]): string {
   return findings.length
     ? `Design check (measured, proWIN rules): ${findings.length} finding${findings.length === 1 ? '' : 's'}. Fix them, then take a new screenshot.\n${findings.map((f, i) => `${i + 1}. ${f}`).join('\n')}`
     : 'Design check (measured, proWIN rules): no measurable issues. Still judge composition and brand fit by eye.'
+}
+
+/** True when a design check text reports at least one finding. */
+export function designCheckOpen(text: string | undefined): boolean {
+  return !!text && /^Design check \(measured, proWIN rules\): \d+ finding/.test(text)
+}
+
+/** One closing reminder when frames still carry measured findings at the end of a run. */
+export function openFindingsNudge(open: ReadonlyMap<string, string>): string | undefined {
+  if (!open.size) return undefined
+  const frames = [...open].map(([id, name]) => `"${name}" (${id})`).join(', ')
+  return `The design check still reports measured findings on ${frames}. Fix them now and take a new screenshot of each; a finding stays only if it is clearly wrong for this design, and then say why in your summary.`
 }
 
 /** Text block for screenshot results; undefined when the check cannot run (never fails the tool). */

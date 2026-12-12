@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest'
-import { analyzeDesign, formatFindings, type Box, type Pixels, type TextLine } from '../server/prowin/designCheck.ts'
+import {
+  analyzeDesign,
+  designCheckOpen,
+  formatFindings,
+  openFindingsNudge,
+  type Box,
+  type Pixels,
+  type TextLine,
+} from '../server/prowin/designCheck.ts'
 
 type RGB = [number, number, number]
 
@@ -216,6 +224,23 @@ describe('proWIN design check', () => {
     expect(check(POST, lines, full, bare, { logos: [logo], plate: copy(bare) })).toEqual([])
   })
 
+  it('reports text that hangs over a photo edge, not text inside or beside the photo', () => {
+    const bare = scene(1080, 1080)
+    const full = copy(bare)
+    const brush = text(full, { l: 80, t: 380, r: 720, b: 460 }, INK, {
+      text: 'Beraterinnen gesucht',
+      family: 'LT Kai',
+      weight: 400,
+    })
+    const photo = { l: 660, t: 400, r: 1080, b: 840 }
+    expect(check(POST, [brush], full, bare, { images: [photo] })).toEqual([
+      expect.stringMatching(/^Photo edge: "Beraterinnen gesucht" hangs over the edge of a photo/),
+    ])
+    expect(check(POST, [brush], full, bare, { images: [{ l: 0, t: 0, r: 1080, b: 1080 }] })).toEqual([])
+    expect(check(POST, [brush], full, bare, { images: [{ l: 760, t: 400, r: 1080, b: 840 }] })).toEqual([])
+    expect(check(POST, [{ ...brush, rotated: true }], full, bare, { images: [photo] })).toEqual([])
+  })
+
   it('reports a tall empty stretch of flat colour', () => {
     const bare = canvas(1080, 1920, WHITE)
     paint(bare, { l: 0, t: 0, r: 1080, b: 900 }, [40, 120, 200])
@@ -225,5 +250,15 @@ describe('proWIN design check', () => {
     const lines = [text(full, { l: 80, t: 940, r: 700, b: 1040 }, INK)]
     const findings = check({ preset: 'ig-story', width: 1080, height: 1920 }, lines, full, bare)
     expect(findings).toEqual([expect.stringMatching(/^Empty stretch: y 1040–1920 px \(46 % of the height\)/)])
+  })
+
+  it('tells open from clean checks and reminds once about open frames', () => {
+    expect(designCheckOpen(formatFindings(['Margin: x']))).toBe(true)
+    expect(designCheckOpen(formatFindings([]))).toBe(false)
+    expect(designCheckOpen(undefined)).toBe(false)
+    expect(openFindingsNudge(new Map())).toBeUndefined()
+    expect(openFindingsNudge(new Map([['f1', 'Story B']]))).toMatch(
+      /still reports measured findings on "Story B" \(f1\)/,
+    )
   })
 })

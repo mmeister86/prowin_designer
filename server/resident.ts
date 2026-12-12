@@ -24,7 +24,7 @@ import * as imageGen from './imageGen.ts'
 import { requestImageForAgent } from './prowin/imageRequestTool.ts'
 import { waitForImageRequestsIn } from './prowin/imageRequests.ts'
 import { PROWIN_DESIGN_QUALITY, PROWIN_LAYOUT_CRAFT } from './prowin/layoutCraft.ts'
-import { designCheckText } from './prowin/designCheck.ts'
+import { designCheckOpen, designCheckText, openFindingsNudge } from './prowin/designCheck.ts'
 import * as agentImages from './prowin/agentImages.ts'
 import * as backgrounds from './backgrounds.ts'
 import { DESIGN_BRIEF, SAFE_ZONE_GUIDE, TEMPLATE_GUIDE } from './guide.ts'
@@ -167,6 +167,8 @@ interface FeedbackItem {
 export interface RunState {
   mutatedFrames: Set<string>
   verifiedFrames: Set<string>
+  /** frames whose latest design check reported findings (id → name) */
+  openFindings?: Map<string, string>
   rewriteDrafts: Map<string, string>
   /** reversible PII tokens for this run: frame HTML goes to the model
    *  redacted, write tools restore the originals before storing */
@@ -606,6 +608,7 @@ async function runAgent(canvasId: string, agentName: string, stalled: Set<string
     const runState: RunState = {
       mutatedFrames: new Set(),
       verifiedFrames: new Set(),
+      openFindings: new Map(),
       rewriteDrafts: new Map(),
       redaction,
       vision: model.vision !== false,
@@ -621,6 +624,7 @@ async function runAgent(canvasId: string, agentName: string, stalled: Set<string
     let finished = false
     let mutationNudgeSent = false
     let verificationNudgeSent = false
+    let findingsNudgeSent = false
     let outputLimitNudgeSent = false
     let turnsUsed = 0
 
@@ -785,6 +789,12 @@ async function runAgent(canvasId: string, agentName: string, stalled: Set<string
               role: 'user',
               content: `You have not visually verified ${unverified.join(', ')}. Call screenshot_frame for each frame, inspect the render, and fix any problems before finishing.`,
             })
+            continue
+          }
+          const findingsNudge = findingsNudgeSent ? undefined : openFindingsNudge(runState.openFindings ?? new Map())
+          if (cards.length > 0 && findingsNudge) {
+            findingsNudgeSent = true
+            messages.push({ role: 'user', content: findingsNudge })
             continue
           }
           finished = true
@@ -1683,6 +1693,8 @@ export async function execTool(
         if (runState.vision && typeof blocks !== 'string') {
           const check = await designCheckText({ ...f, html: runState.redaction.redact(f.html ?? '') })
           if (check) blocks.push({ type: 'text', text: check })
+          if (designCheckOpen(check)) runState.openFindings?.set(f.id, redactPii(f.name))
+          else runState.openFindings?.delete(f.id)
         }
         if (runState.mutatedFrames.has(input.frame_id)) {
           runState.verifiedFrames.add(input.frame_id)

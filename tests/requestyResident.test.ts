@@ -134,8 +134,9 @@ it('completes a real resident card with EU-only screenshot, summary and pending 
     .trim()
     .split('\n')
     .map((line) => JSON.parse(line))
-  // Five layout turns plus the two Distiller calls pass the same boundary.
-  expect(entries).toHaveLength(7)
+  // Five layout turns, the closing design-check reminder (the fixture frame keeps its
+  // measured findings) and the two Distiller calls pass the same boundary.
+  expect(entries).toHaveLength(8)
   expect(entries.every((entry) => entry.allowed && entry.pathname === '/v1/chat/completions')).toBe(true)
 }, 25_000)
 
