@@ -1,3 +1,5 @@
+import { PROWIN_SHAPES } from './shapeKit.ts'
+
 /* proWIN social design system. It sits on top of DESIGN-prowin.md (the brand guide wins on
    conflict) and replaces the upstream web-design advice for proWIN graphics: that advice is
    written for landing pages and produced UI-looking posts (floating cards, pill buttons,
@@ -84,7 +86,8 @@ Facebook 1200×630: headline 84–110 px, subline 34–40 px, details 26–30 px
 type is larger than a post's, never the post's sizes on a taller canvas.
 
 - Headline: one or two short lines (three at most), broken by meaning with <br>, with
-  \`text-wrap: balance\`. Sentence case, and set the one punch word in capitals ("ein JOB!",
+  \`text-wrap: balance\`. Never hyphenate a headline word across lines ("Frühjahrs-/putz"):
+  shorten, rephrase or reduce the size instead. Sentence case, and set the one punch word in capitals ("ein JOB!",
   "JETZT!", "dein TEAM!"). Letter-spacing -0.01em on the text face. Its size is at least
   three times the subline's: it is the poster.
 - Brush second voice (proWIN signature, use it in most designs): one short emotional phrase
@@ -113,7 +116,7 @@ type is larger than a post's, never the post's sizes on a taller canvas.
   white boxes over photos.
 
 ### 4. Devices: proWIN print devices, never app UI
-Allowed, at most two device types per design:
+Allowed, at most three device types per design (the shape kit in § 4a counts):
 - Slanted ribbon: a solid yellow or orange band rotated -3° to -6° that bleeds off one frame
   edge, carrying a marker CTA or claim ("Starte dein eigenes Business JETZT!").
 - Benefit bars: up to four stacked solid bars (yellow or the accent), square corners, equal
@@ -125,12 +128,14 @@ Allowed, at most two device types per design:
   text group.
 - Paper note: one off-white rectangle rotated 2–4° with a short translucent tape strip on
   top, holding a marker question or the contact; no shadow, no rounded corners.
-- Arrow: a thick orange hand-drawn-looking arrow (inline SVG path, round caps) pointing from
-  a claim to the CTA or contact.
+- Arrow: the hand-drawn arrow from § 4a, pointing from a marker note to the CTA, the
+  product area or the photo.
 Forbidden: pill buttons, chips, tags, floating rounded cards, drop shadows, checkmark icon
 lists, hairline dividers, input or app UI imitations. A graphic cannot be clicked.
 - CTA: marker hand on a ribbon or the ground, or text 800 at subline size with "→".
 - Contact: name (800) and one line (place · channel), part of the closing group.
+
+${PROWIN_SHAPES}
 
 ### 5. Photo
 - Bright, warm, natural daylight homes: kitchen, living room, dining table, bathroom, a desk
@@ -169,10 +174,16 @@ Name each frame after its concept.
 
 ### 8. Content rules for advertisers
 - Only facts from the request. No invented numbers, prices, dates, earnings or claims.
+- Packshot first: if your request or a reference board lists an image of the product on the
+  requester's own board (get_reference shows "Your own image: you may embed it"), embed that
+  original image, unchanged, at its real proportions, standing on a surface of the photo or
+  on a stamp/puzzle/swash device. Only without one:
 - Without an approved packshot, the product area is quiet: a light tint field (#eef2f5 or
   white at 70 % on a colour ground) at the product's real proportions with one caption-size
-  label "Packshot <product name>" in near-black at 75 % opacity. Never a dark box, a dashed
-  frame, an icon or a centred notice.
+  label "Packshot <product name>" in near-black at 75 % opacity. It stands where the product
+  will stand (on a table or shelf of the photo, or on a solid field), aligned with the grid,
+  not floating over the middle of the photo. Never a dark box, a dashed frame, an icon or a
+  centred notice.
 - Badges such as "NEU!" only when the request carries that information. At most one.
 - The KI note "Mit Unterstützung von KI erstellt" stands as plain small text near the bottom
   edge (no box, no chip), readable in the export: at least 48 px from every edge and outside
@@ -187,7 +198,8 @@ Name each frame after its concept.
 3. Every text block starts on the margin; spacing comes from the scale; nothing collides,
    nothing sits in a safe zone, no leftover hole.
 4. Only the listed faces and weights, at most six sizes, no widows, headline balanced.
-5. No UI shapes: no pills, chips, rounded cards, shadows or checkmark lists.
+5. No UI shapes: no pills, chips, rounded cards, shadows or checkmark lists. Not every
+   device is a rectangle: most designs carry one organic device from § 4a.
 6. Text reads cleanly: nothing small on a busy photo area; the logo sits on a calm area.
 7. Drafts differ in composition, not just colour. If two read alike, rework one.
 Fix what fails and take a new screenshot before you finish.`
