@@ -241,6 +241,22 @@ describe('proWIN design check', () => {
     expect(check(POST, [{ ...brush, rotated: true }], full, bare, { images: [photo] })).toEqual([])
   })
 
+  it('reports a headline word split by an inserted hyphen, not a compound broken at its own hyphen', () => {
+    const bare = scene(1080, 1080)
+    const full = copy(bare)
+    const first = text(full, { l: 80, t: 100, r: 600, b: 220 }, INK, { text: 'Frühjahrs-' }, 3)
+    const second = text(full, { l: 80, t: 230, r: 400, b: 350 }, INK, { text: 'putz,' }, 3)
+    expect(check(POST, [first, second], full, bare)).toEqual([
+      expect.stringMatching(/^Hyphenated headline: "Frühjahrs-" splits a word across lines/),
+    ])
+    const soft = { ...first, text: 'Frühjahrs\u00adputz' }
+    expect(check(POST, [soft, second], full, bare)).toEqual([expect.stringMatching(/^Hyphenated headline/)])
+    const compound = { ...first, text: 'Herbst-Angebot' }
+    expect(check(POST, [compound, second], full, bare)).toEqual([])
+    const small = { ...first, size: 40 }
+    expect(check(POST, [small, second], full, bare)).toEqual([])
+  })
+
   it('reports a tall empty stretch of flat colour', () => {
     const bare = canvas(1080, 1920, WHITE)
     paint(bare, { l: 0, t: 0, r: 1080, b: 900 }, [40, 120, 200])

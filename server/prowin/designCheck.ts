@@ -375,6 +375,12 @@ export function analyzeDesign(
   const sizes = [...new Set(lines.map((l) => l.size))].sort((a, b) => b - a)
   if (sizes.length > MAX_SIZES)
     findings.push(`Type scale: ${sizes.length} sizes (${sizes.join('/')} px); use at most ${MAX_SIZES}.`)
+  /* a headline breaks between words: an inserted hyphen or a soft hyphen splits one */
+  for (const line of lines)
+    if (line.size >= 60 && (/\p{L}-$/u.test(line.text) || line.text.includes('\u00ad')))
+      findings.push(
+        `Hyphenated headline: ${quote(line.text.replace(/\u00ad/g, ''))} splits a word across lines. Break between words: shorten or rephrase it, or reduce its size.`,
+      )
   /* widows are judged per block: a bold last word is its own run but sits on the block's line */
   const blocks = new Map<number, TextLine[]>()
   for (const line of lines) if (!line.rotated) blocks.set(line.block, [...(blocks.get(line.block) ?? []), line])
