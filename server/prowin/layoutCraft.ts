@@ -177,11 +177,14 @@ Name each frame after its concept.
 
 ### 8. Content rules for advertisers
 - Only facts from the request. No invented numbers, prices, dates, earnings or claims.
-- Packshot first: if your request or a reference board lists an image of the product on the
-  requester's own board (get_reference shows "Your own image: you may embed it"), embed that
+- Packshot first: when the request advertises a named product and the requester's own board
+  holds an image of exactly that product (get_reference shows "Your own image: you may embed
+  it"), embed that
   original image, unchanged, at its real proportions, standing on a surface of the photo or
   on a stamp/puzzle/swash device. On a product post the packshot is the hero: 40–60 % of the
-  frame height, beside or overlapping the headline group; elsewhere 25–40 %. Only without one:
+  frame height, beside or overlapping the headline group; elsewhere 25–40 %. Invitations,
+  recruiting and offers without a named product get no packshot, even when the board has one.
+  Only without one:
 - Without an approved packshot, the product area is quiet: a light tint field (#eef2f5 or
   white at 70 % on a colour ground) at the product's real proportions with one caption-size
   label "Packshot <product name>" in near-black at 75 % opacity. It stands where the product
