@@ -345,6 +345,10 @@ export function analyzeDesign(
     const sides = [box.l, frame.width - box.r]
     if (!safe || frame.height <= frame.width) sides.push(box.t, frame.height - box.b)
     const edge = Math.min(...sides)
+    if (KI_NOTE.test(line.text) && box.t < frame.height * 0.75)
+      findings.push(
+        `KI note: ${quote(line.text)} stands at y ${Math.round(box.t)}; it belongs near the bottom edge, in the closing group (layoutCraft.ts § 8).`,
+      )
     /* the KI note may stand in the margin zone (layoutCraft.ts § 8), not at the very edge */
     const floor = KI_NOTE.test(line.text) ? 40 : margin
     if (edge < floor)

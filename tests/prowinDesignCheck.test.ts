@@ -257,6 +257,19 @@ describe('proWIN design check', () => {
     expect(check(POST, [small, second], full, bare)).toEqual([])
   })
 
+  it('keeps the KI note at the bottom', () => {
+    const bare = scene(1080, 1080)
+    const full = copy(bare)
+    const note = (t: number) =>
+      text(full, { l: 80, t, r: 400, b: t + 22 }, INK, {
+        text: 'Mit Unterstützung von KI erstellt',
+        size: 22,
+        weight: 400,
+      })
+    expect(check(POST, [note(120)], full, bare)).toEqual([expect.stringMatching(/^KI note: .* near the bottom edge/)])
+    expect(check(POST, [note(990)], full, bare)).toEqual([])
+  })
+
   it('reports a tall empty stretch of flat colour', () => {
     const bare = canvas(1080, 1920, WHITE)
     paint(bare, { l: 0, t: 0, r: 1080, b: 900 }, [40, 120, 200])
