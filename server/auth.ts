@@ -12,6 +12,7 @@ import { mailerConfigured, sendMail } from './mailer.ts'
 import { acceptInvites } from './workspaces.ts'
 import { purgeUserData } from './accountDeletion.ts'
 import { mcpConsentGuard } from './mcpConsent.ts'
+import { MCP_REFRESH_TOKEN_TTL_S } from './mcpTokens.ts'
 import { noteAdmin, onboardPersonalBoard } from './prowin/referenceBoards.ts'
 import { createHash } from 'node:crypto'
 import { createRemoteJWKSet, jwtVerify } from 'jose'
@@ -415,7 +416,10 @@ function buildAuth() {
       /* ahead of mcp(): its authorize issues a code without the consent page
          unless the client asks for it (see server/mcpConsent.ts) */
       mcpConsentGuard(),
-      mcp({ loginPage: '/', oidcConfig: { loginPage: '/', consentPage: '/oauth/consent' } }),
+      mcp({
+        loginPage: '/',
+        oidcConfig: { loginPage: '/', consentPage: '/oauth/consent', refreshTokenExpiresIn: MCP_REFRESH_TOKEN_TTL_S },
+      }),
       admin({ impersonationSessionDuration: 15 * 60 }),
       /* oneTimeToken: how a Google / Apple sign-in finished in the
          system browser reaches the desktop app (src/lib/desktopAuth.ts). The

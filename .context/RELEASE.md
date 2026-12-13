@@ -61,6 +61,9 @@ denial through better-auth. This also supports other MCP clients that request co
 `server/mcpConsent.ts` (upstream #688) makes the consent page the rule: an authorize for a client
 the person has not approved for every requested scope is sent to it, `/mcp/token` refuses codes
 still awaiting approval, and only the requester can approve. `tests/mcpConsent.test.ts` covers it.
+MCP refresh tokens live 30 days (`server/mcpTokens.ts`, upstream `f2c23062`; the plugin default is
+seven). The plugin never revokes a used refresh token, so a leaked one stays valid until expiry. A
+daily prune deletes expired token rows but keeps the newest per user and client for `hasOwnAgent`.
 
 `tests/claudeExtension.test.ts` extracts the actual archive outside the repository and checks
 tools, resources, OAuth and reconnecting against a fresh Doop server. Before releasing,
