@@ -59,7 +59,7 @@ it('shows the empty state and the cost hint', async () => {
   await mount([])
   expect(container.textContent).toContain('Keine offenen Bildanfragen.')
   expect(container.textContent).toContain(
-    'Jede Generierung verursacht Kosten bei Magnific. Persönliche Daten werden vor dem Senden entfernt.',
+    'Jede Generierung verursacht Kosten bei Magnific. Bilder für Deine Agent-Aufträge entstehen direkt, Anfragen externer KI-Agenten gibst Du hier frei. Persönliche Daten werden vor dem Senden entfernt.',
   )
   expect(container.textContent).toContain('Bilder erzeugt mit Magnific')
 })

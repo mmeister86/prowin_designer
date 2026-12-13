@@ -6,6 +6,8 @@
 import { AGENT_ROLES } from '../shared/agents.ts'
 import { OPTIONAL_FEATURES } from '../shared/prowin/features.ts'
 import { PROWIN_BRAND_PROMPT } from './prowin/brand.ts'
+import { FRAME_IMAGE_RULE } from './prowin/agentImages.ts'
+import { PROWIN_DESIGN_QUALITY, PROWIN_LAYOUT_CRAFT } from './prowin/layoutCraft.ts'
 
 export const GUIDE_TOPICS = ['doop-instructions'] as const
 
@@ -278,16 +280,16 @@ Stream complete designs with append_frame_html. Chunks are buffered until the fi
 
 ## Images — search first, then upload
 
-Real imagery is what separates an appealing design from a wireframe. Frames can load
-any public image URL. Source images in this order:
+Real imagery is what separates an appealing design from a wireframe.
+${FRAME_IMAGE_RULE}
+For proWIN, backgrounds and scenes come from generate_image (Magnific); original logos and
+packshots are never generated. Source images like this:
 
 - **Photography — search_images.** Free stock photo search with visual thumbnails:
   you SEE the candidates and pick the one whose mood, palette and crop fit the frame.
   Query at scene level ("team collaborating loft office", not "business"), set
-  orientation to match the slot, embed the returned image_url (hotlinking is
-  license-safe) with object-fit: cover and a real alt text. For an image the design
-  will depend on long-term, pass image_url to upload_asset source_url for a permanent
-  copy on this origin.
+  orientation to match the slot, copy the chosen image_url with upload_asset
+  source_url and embed the returned /a/ URL with object-fit: cover and a real alt text.
 ${
   OPTIONAL_FEATURES.backgrounds
     ? `- **Backgrounds — list_backgrounds.** A curated library of premium backgrounds for
@@ -309,10 +311,10 @@ ${
     : '- **Backgrounds.** Use uploaded assets or draw backgrounds in CSS/SVG; the curated library is temporarily disabled.'
 }
 - **UI icons — search_icons.** 200k+ open-source icons (Material, Lucide, Tabler,
-  Phosphor, …). Search the concept ("shopping cart"). Hotlink the svg_url; recolor
-  monochrome icons with ?color=%23<hex> and size with &height=<px>.
+  Phosphor, …). Search the concept ("shopping cart"). Recolor monochrome icons with
+  ?color=%23<hex> and size with &height=<px>, then copy the svg_url with upload_asset.
 - **Company logos — search_logos.** Search a brand name or, far more reliably, its
-  exact domain ("acme.io") and get the company's real mark as a hotlinkable URL, plus
+  exact domain ("acme.io") and get the company's real mark as a URL to copy with upload_asset, plus
   open-source vector marks for well-known brands. Call it the moment a design needs a
   logo — customer-logo walls, integration rows, testimonial cards, press bars, payment
   methods — once per brand, BEFORE writing that section's HTML, so the real URLs go in
@@ -321,21 +323,20 @@ ${
   nothing, retry with its exact domain, then pick a different real brand rather than
   inventing one. Follow the size guidance in the result: favicon-sourced logos are
   small rasters (fine at ≤32px, ugly scaled up); vector marks scale to any size.
-- **Generated imagery — generate_image.** When no stock photo can be the visual — a
-  full-bleed hero background in the frame's exact palette, a brand-specific
-  illustration, a product render, a mascot — or your human asks for a
-  generated image, request one from a prompt. generate_image only files a request and
+- **Generated imagery — generate_image.** The default for proWIN backgrounds and scenes
+  (kitchen, bathroom, living room, seasonal mood, calm technical stage) and for a
+  full-bleed hero background in the frame's exact palette; never for packshots,
+  packaging, logos or seals. Request one from a prompt. generate_image only files a request and
   returns a placeholder URL on this origin: a human must confirm it in the browser before
   anything is generated (it costs real money). Embed the returned URL right away — it shows
   the image automatically once confirmed — and never request the same image again; do not
   wait for it or poll. No preview comes back, so describe the scene carefully and keep text
   in the HTML, never in the image. If generation is not available on this server, draw the
-  visual as inline SVG/CSS or use search_images.
+  visual as inline SVG/CSS.
   Write ONE considered prompt — subject, style, composition, palette hexes, lighting,
-  what to leave out; no personal or contact data. Match aspect to the slot (square, landscape, portrait). Images come back
+  what to leave out; no personal or contact data. Match aspect to the slot (square, landscape, portrait, story for 9:16 full-bleed backgrounds). Images come back
   opaque — no transparent cut-outs — so place them in a box, mask them with CSS, or
-  prompt for the surface color you will put them on. Photography that exists in the
-  world is still search_images' job.
+  prompt for the surface color you will put them on.
   - **Hero backgrounds are where it shines.** A generated scene can match the palette
     exactly and leave room where the copy and the product window sit, which no stock
     photo does. Recipe: aspect landscape; name the scene and the palette hexes; ask for
@@ -436,7 +437,7 @@ commit to directions, then deliver a choice:
 
 ## Design quality
 
-${DESIGN_QUALITY}
+${PROWIN_DESIGN_QUALITY}
 - Reference sites: design from an existing source frame or supplied screenshots.
   External agents can use their own browser or web-access tools. Work only from content
   you actually observe; otherwise ask for screenshots or an HTML export instead of
@@ -449,6 +450,8 @@ CURRENT html (/i/<frameId>.png?scale=2; use .jpg?quality=90 for JPEG, append &do
 for an attachment). The export_frame tool returns the same URLs on demand. Use it when a human asks to publish a design elsewhere: download the
 image and upload it wherever they need (a CMS media library, a social post, an og:image).
 The URL re-renders on change, so an embedded link stays current as the frame iterates.
+
+${PROWIN_LAYOUT_CRAFT}
 
 ${TEMPLATE_GUIDE}
 

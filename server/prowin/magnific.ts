@@ -10,7 +10,8 @@
  * (https://storage.googleapis.com/fc-freepik-pro-rev1-eu-api-specs/magnific-api-v1-openapi.yaml?v=51,
  * fetched 2026-12-01): 1:1, 2:1, 3:1, 2:3, 3:2, 3:4, 4:3, 16:9, 9:16, 21:9.
  * square -> 1:1, landscape -> 3:2, portrait -> 2:3 (the ratios of the former
- * 1024x1024 / 1536x1024 / 1024x1536 sizes).
+ * 1024x1024 / 1536x1024 / 1024x1536 sizes); story -> 9:16 for full-bleed story and
+ * reel backgrounds (1080x1920 frames).
  */
 
 import { performance } from 'node:perf_hooks'
@@ -24,7 +25,7 @@ const MAX_RESPONSE_BYTES = 64 * 1024
 const KNOWN_STATUSES = new Set(['CREATED', 'IN_PROGRESS', 'COMPLETED', 'FAILED'])
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
-const ASPECT_RATIOS: Record<ImageAspect, string> = { square: '1:1', landscape: '3:2', portrait: '2:3' }
+const ASPECT_RATIOS: Record<ImageAspect, string> = { square: '1:1', landscape: '3:2', portrait: '2:3', story: '9:16' }
 
 export type MagnificErrorCode =
   'auth' | 'rejected' | 'unavailable' | 'failed' | 'timeout' | 'invalid-response' | 'not-configured'

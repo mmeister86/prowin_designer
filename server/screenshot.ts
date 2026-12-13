@@ -3,6 +3,7 @@ import fs from 'node:fs'
 import puppeteer, { type Browser, type Page } from 'puppeteer-core'
 import type { Frame } from '../shared/types.ts'
 import { guardPublicPageRequests } from './publicUrl.ts'
+import { frameSrcDoc } from '../shared/prowin/framePolicy.ts'
 
 /**
  * Render a frame's HTML in headless Chrome so agents can *see* their work.
@@ -102,7 +103,7 @@ export async function openIsolatedPage(): Promise<IsolatedPage> {
   }
 }
 
-async function loadFramePage(
+export async function loadFramePage(
   frame: Frame,
   opts: { viewport?: { width: number; height: number; deviceScaleFactor: number }; settleFonts?: boolean } = {},
 ): Promise<IsolatedPage> {
@@ -111,8 +112,10 @@ async function loadFramePage(
   try {
     const assetOrigin = new URL(env.BETTER_AUTH_URL).origin
     await guardPublicPageRequests(page, {
+      /* /ir/ image requests show a placeholder, then redirect to their /a/ asset */
       allowUrl: (url) =>
-        url.origin === assetOrigin && (url.pathname.startsWith('/a/') || url.pathname.startsWith('/fonts/')),
+        url.origin === assetOrigin &&
+        (url.pathname.startsWith('/a/') || url.pathname.startsWith('/fonts/') || url.pathname.startsWith('/ir/')),
     })
     /* Strict downloads pass the final export viewport (full height, final
        density) so fonts the export needs are requested before readiness is
@@ -126,7 +129,8 @@ async function loadFramePage(
     }
     await page.setViewport(viewport)
     try {
-      await page.setContent(frame.html || '<!doctype html><html><body></body></html>', {
+      /* the browser's frame CSP, so the agent sees what people see (external images blocked) */
+      await page.setContent(frameSrcDoc(frame.html || '<html><body></body></html>', assetOrigin), {
         waitUntil: 'load',
         timeout: 8000,
       })

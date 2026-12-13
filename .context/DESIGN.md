@@ -7,7 +7,12 @@
   and editable `prowin-brand` memory on new canvases. Copies retain local edits and seed only missing docs;
   existing canvases are not retrofitted. Global brand rules outrank conflicting local memory.
 - UI/API/MCP share the 64,000-character guideline limit in `shared/guidelines.ts`; startup rejects
-  missing, empty or oversized wrapped brand sources. Font hosting and runtime tokens remain separate work.
+  missing, empty or oversized wrapped brand sources.
+- Frame fonts are self-hosted under `public/fonts/` and declared in `server/prowin/brandTokens.ts`
+  (Sofia Sans 300–900, Sofia Sans Condensed 700/800, LT Kai brush, Kalam Bold as the OFL
+  stand-in for the commercial LTC Flash marker; the retired Permanent Marker stays hosted for saved
+  frames). `frameBrand.ts` adds the type roles
+  `--prowin-font-display|text|brush|hand` and turns off synthetic bold.
 
 Design tokens live in `src/styles.css` as CSS custom properties, mapped into Tailwind 4 via
 `@theme`. shadcn is configured with style `radix-nova`, base color `neutral`, CSS variables on,

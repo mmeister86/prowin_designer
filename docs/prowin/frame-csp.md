@@ -46,7 +46,7 @@ Die Chromium-Tests verwenden einen echten lokalen Fremdorigin-Server. Sie prüfe
 ## Grenzen
 
 - Dies ist eine **Ressourcen-CSP**, kein HTML-Sanitizer und keine vollständige Netzwerk-/Navigationsfirewall. Inline-Designskripte und Skripte der eigenen Instanz bleiben absichtlich erlaubt. Beispielsweise verhindert diese Meta-CSP keine Navigation des Frames zu einer anderen Seite.
-- Der serverseitige Screenshot-/Export-Renderer behält seinen bestehenden Request-Guard; diese Änderung betrifft Browser-`srcDoc`-Frames.
+- Seit 02.12.2026 setzt auch der serverseitige Screenshot-/Export-Renderer (`server/screenshot.ts`) dieselbe Policy (`shared/prowin/framePolicy.ts`) vor das Frame-HTML, zusätzlich zum bestehenden Request-Guard. Vorher sah der Agent in `screenshot_frame` extern eingebundene Bilder, die im Browser blockiert waren. Der Guard lässt von der Instanz nur `/a/`, `/fonts/` und `/ir/` (Bildanfragen, Weiterleitung auf `/a/`) zu. Agenten kopieren externe Bilder mit `upload_asset` (`server/prowin/agentImages.ts`). Nachweis: `tests/framePreviewPolicy.test.ts`, `tests/agentImageSourcing.test.ts`.
 - Automatischer Browser-Smoke-Test in Chromium; Firefox, WebKit, Desktop-Paket und manuelle UI-Abnahme sind nicht geprüft.
 - Redirect-Tests decken Bilder ab; andere Ressourcentypen und die tatsächliche UI-Verdrahtung der Vorschauen wurden im Code-Review geprüft, nicht separat per UI-Test.
 - Der Nutzer hat den Abschluss von TASK-27 am 28.10.2026 ausdrücklich freigegeben. Die genannten Testgrenzen bleiben bestehen.

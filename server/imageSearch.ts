@@ -116,8 +116,8 @@ export async function searchIcons(
   })
 }
 
-export const ICON_USAGE_NOTE =
-  'Hotlink svg_url in <img src> or CSS. Monochrome icons render black by default — append ?color=%23<hex> (URL-encoded #) to recolor, and &height=<px> to size. For company/brand logos use search_logos instead.'
+/* proWIN: frames block external URLs, so the notes tell agents to copy via upload_asset */
+export { ICON_USAGE_NOTE, LOGO_USAGE_NOTE } from './prowin/agentImages.ts'
 
 export function logoSearchEnabled(): boolean {
   return Boolean(env.BRANDFETCH_CLIENT_ID)
@@ -200,6 +200,3 @@ export async function lookupLogos(
   ])
   return { brands, vector }
 }
-
-export const LOGO_USAGE_NOTE =
-  'Hotlink logo_url directly in <img src>. URLs from icons.duckduckgo.com are the company\'s favicon — a SMALL raster (16–48px): display at 32px or less (logo rows, avatars, list bullets) and never scale up; if the design needs a large logo, prefer a vector mark below or ask your human for a logo file. URLs from cdn.brandfetch.io are high-res and stay current if the brand rebrands; size with CSS (height + width: auto). Vector marks are open-source SVG: "logos:" ids are full-color, "simple-icons:" ids are monochrome glyphs that take ?color=%23<hex>.'

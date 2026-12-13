@@ -3,6 +3,7 @@ import { db } from './db/index.ts'
 import { liveActivities, liveActivityStarters, prowinCreators } from './db/schema.ts'
 import { store } from './store.ts'
 import { removeMember as leaveWorkspace, workspaceIdsFor } from './workspaces.ts'
+import { outlivesOwner } from './prowin/referenceBoards.ts'
 
 /**
  * Everything a user owns or belongs to, before better-auth removes the user
@@ -13,6 +14,8 @@ import { removeMember as leaveWorkspace, workspaceIdsFor } from './workspaces.ts
 export async function purgeUserData(userId: string): Promise<{ deletedCanvases: number }> {
   let deletedCanvases = 0
   for (const canvas of store.allCanvases()) {
+    /* proWIN and team reference boards belong to their scope, not to the account that stores them */
+    if (outlivesOwner(canvas.id)) continue
     const others = (canvas.memberIds ?? []).filter((id) => id !== userId)
     if (canvas.ownerId === userId && others.length === 0 && !canvas.workspaceId) {
       store.deleteCanvas(canvas.id)

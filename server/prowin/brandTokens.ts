@@ -2,6 +2,11 @@
 // LTKai-Regular is the user-supplied SIL OFL original, converted to WOFF2.
 // Kaushan Script is the documented placeholder for the unlicensed LumiosBrush role.
 // LumiosBrush-Regular is added only when a licensed asset exists.
+const LATIN =
+  'U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD'
+const LATIN_EXT =
+  'U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF'
+
 export const BRAND_FONTS = [
   {
     family: 'Sofia Sans',
@@ -45,6 +50,25 @@ export const BRAND_FONTS = [
     range:
       'U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD',
   },
+  // Social design system weights (text 400–900, display 800): without them a bold
+  // headline was synthesized from the 500 cut and rendered smeared.
+  ...([400, 600, 700, 800, 900] as const).flatMap((weight) => [
+    { family: 'Sofia Sans', weight, file: `sofia-sans-latin-ext-${weight}-normal.woff2`, range: LATIN_EXT },
+    { family: 'Sofia Sans', weight, file: `sofia-sans-latin-${weight}-normal.woff2`, range: LATIN },
+  ]),
+  {
+    family: 'Sofia Sans Condensed',
+    weight: 800,
+    file: 'sofia-sans-condensed-latin-ext-800-normal.woff2',
+    range: LATIN_EXT,
+  },
+  { family: 'Sofia Sans Condensed', weight: 800, file: 'sofia-sans-condensed-latin-800-normal.woff2', range: LATIN },
+  // Marker hand for notes and ribbons: Kalam Bold (OFL 1.1), the free stand-in for the commercial LTC Flash
+  // seen in proWIN print. It writes mixed case with real lowercase, as the original does.
+  { family: 'Kalam', weight: 700, file: 'kalam-latin-ext-700-normal.woff2', range: LATIN_EXT },
+  { family: 'Kalam', weight: 700, file: 'kalam-latin-700-normal.woff2', range: LATIN },
+  // Retired marker hand (all letters drawn as capitals); still hosted so frames saved with it keep rendering.
+  { family: 'Permanent Marker', weight: 400, file: 'permanent-marker-latin-400-normal.woff2', range: LATIN },
   {
     family: 'Roboto',
     weight: 300,

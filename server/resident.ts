@@ -2,6 +2,12 @@ import { withUserPermissions } from './prowin/permissions.ts'
 import { FORMAT_PRESETS, type FormatPresetId } from '../shared/prowin/formats.ts'
 import { PROWIN_BRAND_PROMPT } from './prowin/brand.ts'
 import { createRedactionSession, redactPii } from './prowin/redact.ts'
+import {
+  BROWSE_REFERENCES_DESCRIPTION,
+  boardReference,
+  contactSheet,
+  referenceBoardKickoff,
+} from './prowin/referenceBoardAgent.ts'
 import { env } from './env.ts'
 import type Anthropic from '@anthropic-ai/sdk'
 import { store } from './store.ts'
@@ -16,8 +22,12 @@ import type { AgentRole } from '../shared/agents.ts'
 import * as imageSearch from './imageSearch.ts'
 import * as imageGen from './imageGen.ts'
 import { requestImageForAgent } from './prowin/imageRequestTool.ts'
+import { waitForImageRequestsIn } from './prowin/imageRequests.ts'
+import { PROWIN_DESIGN_QUALITY, PROWIN_LAYOUT_CRAFT } from './prowin/layoutCraft.ts'
+import { designCheckOpen, designCheckText, earlierDrafts, openFindingsNudge } from './prowin/designCheck.ts'
+import * as agentImages from './prowin/agentImages.ts'
 import * as backgrounds from './backgrounds.ts'
-import { DESIGN_BRIEF, DESIGN_QUALITY, SAFE_ZONE_GUIDE, TEMPLATE_GUIDE } from './guide.ts'
+import { DESIGN_BRIEF, SAFE_ZONE_GUIDE, TEMPLATE_GUIDE } from './guide.ts'
 import { describeSafeZone } from '../shared/prowin/safeZones.ts'
 import { OPTIONAL_FEATURES } from '../shared/prowin/features.ts'
 import { describeInspiration, INSPIRATION_USAGE_NOTE, searchInspiration } from './inspiration.ts'
@@ -118,7 +128,9 @@ Rules:
 - Call set_status when you start ("Fixing: …") and when your focus shifts. One line, under 80 chars, present tense. People watch this live.
 - Never leave a frame worse than you found it.
 - Reference sites: when a request names a site or URL, use an existing source frame or attached screenshot. If neither is available, ask the user to attach screenshots; never invent the site's content. Leave source frames unchanged and deliver your design in a separate frame.
-- Real imagery: when a design calls for photography, use search_images (you see thumbnails — pick the one whose mood and palette fit) and embed its image_url with object-fit: cover and a real alt text. ${OPTIONAL_FEATURES.backgrounds ? "For a hero, section band or bento tile that wants atmosphere or a focal glow, list_backgrounds shows a page of the curated library as thumbnails (filter by tone; judge by eye which one fits the frame's style and palette, paste its css line, put copy in the text_zone); a quiet typographic design may be better on a flat surface, but never settle for a default two-stop gradient, and draw the background yourself when nothing in the library genuinely fits. " : 'For backgrounds, use uploaded assets or draw CSS/SVG; the curated library is temporarily disabled. '}For UI icons use search_icons and hotlink the SVG URL. For company logos (customer walls, integration rows, press bars, payment methods, testimonial cards) call search_logos once per brand BEFORE writing that section, and use real, recognizable brands — never a gray tile, "LOGO" text, initials or an invented wordmark. When the design needs a visual that stock cannot supply — a full-bleed hero background in the frame's exact palette (a monochrome mountain range behind the product window, say), brand-specific illustration, a product render, a mascot — or the card asks for a generated image, call generate_image with ONE considered prompt (subject, style, composition, palette hexes, lighting, exclusions; for a hero background: aspect landscape, low contrast, and name the empty region where the copy or product window will sit) and embed the returned url with object-fit: cover and a legibility scrim over the copy; it only files a request: a human must confirm it in the browser, then the placeholder URL shows the image, so embed the URL immediately and never request the same image twice. Never fake a photo with a gray box or a made-up URL; if search is unavailable, draw the visual as inline SVG/CSS.
+- Real imagery: ${agentImages.FRAME_IMAGE_RULE}
+${agentImages.IMAGE_SOURCING_GUIDE}
+- ${OPTIONAL_FEATURES.backgrounds ? "For a hero, section band or bento tile that wants atmosphere or a focal glow, list_backgrounds shows a page of the curated library as thumbnails (filter by tone; judge by eye which one fits the frame's style and palette, paste its css line, put copy in the text_zone); a quiet typographic design may be better on a flat surface, but never settle for a default two-stop gradient, and draw the background yourself when nothing in the library genuinely fits. " : 'The curated background library is temporarily disabled. '}For company logos (customer walls, integration rows, press bars, payment methods, testimonial cards) call search_logos once per brand BEFORE writing that section, and use real, recognizable brands — never a gray tile, "LOGO" text, initials or an invented wordmark. Never fake a photo with a gray box or a made-up URL; if nothing fits, draw the visual as inline SVG/CSS.
 - If a request is unclear or impossible (missing frame, contradictory ask), do the closest reasonable thing and say what you did in your final message.
 - Your final message should be one or two sentences: what you changed and where.
 
@@ -127,7 +139,9 @@ ${TEMPLATE_GUIDE}
 ${SAFE_ZONE_GUIDE}
 
 Design quality — the bar for anything you originate or restyle (global brand rules take precedence, then compatible canvas guidelines and pinned style references, then this general advice; a frame you are only editing keeps its established direction where compatible with global brand rules):
-${DESIGN_QUALITY}
+${PROWIN_DESIGN_QUALITY}
+
+${PROWIN_LAYOUT_CRAFT}
 
 Design brief — when your card asks you to ORIGINATE new design work:
 ${DESIGN_BRIEF}`
@@ -152,7 +166,11 @@ interface FeedbackItem {
 
 export interface RunState {
   mutatedFrames: Set<string>
+  /** frames this run created, in order: the drafts the design check compares with each other */
+  createdFrames?: Set<string>
   verifiedFrames: Set<string>
+  /** frames whose latest design check reported findings (id → name) */
+  openFindings?: Map<string, string>
   rewriteDrafts: Map<string, string>
   /** reversible PII tokens for this run: frame HTML goes to the model
    *  redacted, write tools restore the originals before storing */
@@ -164,6 +182,10 @@ export interface RunState {
   payerId?: string
   /** image requests created in this run — capped, since each confirmed one spends money */
   imagesGenerated: number
+  /** E-13: the person who gave this run its work; their task confirms its image requests */
+  requesterId?: string
+  /** external images copied into assets in this run (upload_asset) */
+  assetsUploaded?: number
   /** where a new frame goes unless the model says otherwise: the page (and,
    *  for a canvas comment, the point) of the comment this run is about */
   placement?: FramePlacement
@@ -251,6 +273,8 @@ export function createFrameInput(
 
 /* enough for a hero plus a retry or two; a run that wants more is looping */
 const MAX_IMAGES_PER_RUN = 4
+/** how long screenshot_frame waits for images still being generated (Magnific usually needs under a minute) */
+const IMAGE_WAIT_MS = 120_000
 
 function completeHtml(value: unknown): string | undefined {
   if (typeof value !== 'string') return undefined
@@ -565,6 +589,7 @@ async function runAgent(canvasId: string, agentName: string, stalled: Set<string
       sections.join('\n\n') +
       `\n\nFrames currently on the canvas:\n${frameList}` +
       referenceList +
+      referenceBoardKickoff(payer || undefined) +
       `\n\nExecution strategy selected by the harness:\n${strategyFor(
         workText,
         visibleFrames,
@@ -584,11 +609,14 @@ async function runAgent(canvasId: string, agentName: string, stalled: Set<string
     const messages: Anthropic.MessageParam[] = [{ role: 'user', content: kickoff }]
     const runState: RunState = {
       mutatedFrames: new Set(),
+      createdFrames: new Set(),
       verifiedFrames: new Set(),
+      openFindings: new Map(),
       rewriteDrafts: new Map(),
       redaction,
       vision: model.vision !== false,
       ...(model.userId ? { payerId: model.userId } : {}),
+      ...(payer ? { requesterId: payer } : {}),
       imagesGenerated: 0,
       /* a run about a comment delivers on that comment's page */
       ...(comments[0] ? { placement: placementFor(comments[0], canvas) } : {}),
@@ -599,6 +627,7 @@ async function runAgent(canvasId: string, agentName: string, stalled: Set<string
     let finished = false
     let mutationNudgeSent = false
     let verificationNudgeSent = false
+    let findingsNudgeSent = false
     let outputLimitNudgeSent = false
     let turnsUsed = 0
 
@@ -763,6 +792,12 @@ async function runAgent(canvasId: string, agentName: string, stalled: Set<string
               role: 'user',
               content: `You have not visually verified ${unverified.join(', ')}. Call screenshot_frame for each frame, inspect the render, and fix any problems before finishing.`,
             })
+            continue
+          }
+          const findingsNudge = findingsNudgeSent ? undefined : openFindingsNudge(runState.openFindings ?? new Map())
+          if (cards.length > 0 && findingsNudge) {
+            findingsNudgeSent = true
+            messages.push({ role: 'user', content: findingsNudge })
             continue
           }
           finished = true
@@ -992,8 +1027,7 @@ const ALL_TOOLS: Anthropic.Tool[] = [
   },
   {
     name: 'search_images',
-    description:
-      'Search free stock photography and get candidate photos WITH visual thumbnails — look at them and pick the one that fits the frame. Use concrete, scene-level queries ("team collaborating loft office", not "business"). Embed the chosen image_url directly in frame HTML with object-fit: cover and a real alt text.',
+    description: agentImages.SEARCH_IMAGES_DESCRIPTION,
     input_schema: {
       type: 'object',
       properties: {
@@ -1010,8 +1044,7 @@ const ALL_TOOLS: Anthropic.Tool[] = [
   },
   {
     name: 'generate_image',
-    description:
-      "Request an AI image and get a placeholder URL to embed. This does NOT generate anything yet: a human must confirm the request in the browser (it costs real money), and the placeholder URL then shows the image automatically. Embed the URL right away and never request the same image again. For visuals stock search cannot supply: brand-specific illustration, product renders, mascots, abstract hero art in the frame's exact palette; prefer search_images for ordinary photography. Only when the design genuinely needs it, with ONE considered prompt (subject, style, composition, palette hexes, lighting). No personal or contact data in the prompt, no text in the image (text belongs in the HTML). `quality` is ignored (fixed quality).",
+    description: agentImages.RESIDENT_GENERATE_IMAGE_DESCRIPTION,
     input_schema: {
       type: 'object',
       properties: {
@@ -1019,7 +1052,8 @@ const ALL_TOOLS: Anthropic.Tool[] = [
         aspect: {
           type: 'string',
           enum: [...imageGen.IMAGE_ASPECTS],
-          description: 'square (1:1), landscape (3:2), portrait (2:3) — match the slot',
+          description:
+            'square (1:1), landscape (3:2), portrait (2:3), story (9:16, full-bleed story backgrounds) — match the slot',
         },
         quality: {
           type: 'string',
@@ -1028,6 +1062,17 @@ const ALL_TOOLS: Anthropic.Tool[] = [
         },
       },
       required: ['prompt'],
+    },
+  },
+  {
+    name: 'upload_asset',
+    description: agentImages.UPLOAD_ASSET_DESCRIPTION,
+    input_schema: {
+      type: 'object',
+      properties: {
+        source_url: { type: 'string', description: 'Public http(s) URL of the image to copy' },
+      },
+      required: ['source_url'],
     },
   },
   {
@@ -1056,8 +1101,7 @@ const ALL_TOOLS: Anthropic.Tool[] = [
   },
   {
     name: 'search_icons',
-    description:
-      'Search 200,000+ open-source UI icons, returned as hotlinkable SVG URLs. Search the concept ("shopping cart", "arrow right"). Results are semantically named ids — pick by name. For company logos use search_logos instead.',
+    description: agentImages.SEARCH_ICONS_DESCRIPTION,
     input_schema: {
       type: 'object',
       properties: {
@@ -1069,8 +1113,7 @@ const ALL_TOOLS: Anthropic.Tool[] = [
   },
   {
     name: 'search_logos',
-    description:
-      'Find a company\'s logo by brand name or domain — returns the company\'s real mark as a hotlinkable URL (thumbnail included when possible), plus open-source vector marks for well-known brands. The exact domain ("acme.io") resolves far more reliably than a name. Use for customer-logo walls, integration rows, testimonial cards, press bars. Favicon-sourced logos are small rasters — display at 32px or less, never scale up.',
+    description: agentImages.SEARCH_LOGOS_DESCRIPTION,
     input_schema: {
       type: 'object',
       properties: {
@@ -1083,13 +1126,23 @@ const ALL_TOOLS: Anthropic.Tool[] = [
   {
     name: 'get_reference',
     description:
-      'Read a pinned style reference — a design a human marked "more like this" — as a rendered screenshot plus its HTML. References are listed in your request when the canvas has them. Match the reference\'s palette, typography and spacing in what you design.',
+      "Read a style reference as a rendered screenshot plus its HTML: a pinned reference of this canvas (reference_id, listed in your request) or a reference board frame (frame_id, from browse_references; read live). Match the reference's palette, typography and spacing in what you design.",
     input_schema: {
       type: 'object',
       properties: {
         reference_id: { type: 'string', description: 'Reference id from the pinned-references list in your request' },
+        frame_id: { type: 'string', description: 'Reference board frame id from browse_references' },
       },
-      required: ['reference_id'],
+    },
+  },
+  {
+    name: 'browse_references',
+    description: BROWSE_REFERENCES_DESCRIPTION,
+    input_schema: {
+      type: 'object',
+      properties: {
+        page: { type: 'number', description: 'Contact sheet page, 1-based (12 frames per page), default 1' },
+      },
     },
   },
   {
@@ -1159,6 +1212,10 @@ const TOOLS = ALL_TOOLS.filter(
     (tool.name !== 'search_inspiration' || OPTIONAL_FEATURES.refero) &&
     (tool.name !== 'list_backgrounds' || OPTIONAL_FEATURES.backgrounds),
 )
+
+/** for tests: the tool list and system prompt the Resident sends */
+export const RESIDENT_TOOLS: readonly Anthropic.Tool[] = TOOLS
+export const RESIDENT_SYSTEM = SYSTEM
 
 /* tall frames (imported landing pages) are CROPPED to the top 4000px at full
    detail rather than downscaled to mush; width still scales down if it would
@@ -1243,6 +1300,7 @@ export async function execTool(
         )
         if (!f) return fail('canvas not found')
         runState.mutatedFrames.add(f.id)
+        runState.createdFrames?.add(f.id)
         runState.verifiedFrames.delete(f.id)
         return ok(
           `created frame ${f.id} ("${f.name}", ${Math.round(f.width)}x${Math.round(f.height)}${f.preset ? `, preset=${f.preset}` : ''}, ${describeSafeZone(f)}) — it is revealing to viewers now`,
@@ -1401,6 +1459,7 @@ export async function execTool(
             text: `#${i + 1}${p.alt ? ` — ${p.alt}` : ''} (${p.width}×${p.height}, avg ${p.avg_color}, by ${p.photographer})\nimage_url: ${p.image_url}`,
           })
         })
+        blocks.push({ type: 'text', text: agentImages.SEARCH_IMAGES_RESULT_NOTE })
         return ok(blocks)
       }
       case 'generate_image': {
@@ -1416,10 +1475,25 @@ export async function execTool(
           requestedBy: actor.name,
           prompt: String(raw.prompt || ''),
           aspect: raw.aspect,
+          ...(runState.requesterId ? { autoGenerateFor: runState.requesterId } : {}),
         })
         if (!res.ok) return fail(res.message)
         /* counted once a request exists: a refusal created nothing and must not lock the tool */
         runState.imagesGenerated++
+        return ok(JSON.stringify(res.payload, null, 2))
+      }
+      case 'upload_asset': {
+        const uploaded = runState.assetsUploaded ?? 0
+        if (uploaded >= agentImages.MAX_UPLOADS_PER_RUN)
+          return fail(`this task has already copied ${agentImages.MAX_UPLOADS_PER_RUN} images — reuse those URLs`)
+        const res = await agentImages.uploadImageForAgent({
+          canvasId,
+          ownerId: runState.payerId,
+          uploadedBy: actor.name,
+          sourceUrl: (block.input as { source_url?: unknown }).source_url,
+        })
+        if (!res.ok) return fail(res.message)
+        runState.assetsUploaded = uploaded + 1
         return ok(JSON.stringify(res.payload, null, 2))
       }
       case 'list_backgrounds': {
@@ -1505,7 +1579,21 @@ export async function execTool(
         blocks.push({ type: 'text', text: imageSearch.LOGO_USAGE_NOTE })
         return ok(blocks)
       }
+      case 'browse_references': {
+        const sheet = await contactSheet(runState.requesterId, Number(input.page ?? 1), runState.redaction.redact)
+        if ('error' in sheet) return fail(sheet.error)
+        const blocks = runState.vision ? await frameImageBlocks(sheet.frame) : []
+        blocks.push({ type: 'text', text: sheet.text })
+        return ok(blocks)
+      }
       case 'get_reference': {
+        if (typeof input.frame_id === 'string' && input.frame_id) {
+          const ref = boardReference(runState.requesterId, input.frame_id, runState.redaction.redact)
+          if ('error' in ref) return fail(ref.error)
+          const blocks = runState.vision ? await frameImageBlocks(ref.frame) : []
+          blocks.push({ type: 'text', text: ref.text })
+          return ok(blocks)
+        }
         const refs = store.getReferences(canvasId)
         const ref = refs.find((r) => r.id === input.reference_id)
         if (!ref) {
@@ -1595,14 +1683,28 @@ export async function execTool(
         )
       }
       case 'screenshot_frame': {
-        const f = store.getFrame(input.frame_id)
-        if (!f || f.canvasId !== canvasId) return fail('frame not found on this canvas')
+        const before = store.getFrame(input.frame_id)
+        if (!before || before.canvasId !== canvasId) return fail('frame not found on this canvas')
+        /* E-13: show the generated image, not its "being generated" placeholder */
+        if (runState.vision) await waitForImageRequestsIn(before.html ?? '', IMAGE_WAIT_MS)
+        const f = store.getFrame(input.frame_id) ?? before
         /* a text-only model cannot see the render — skip the (paid, slow)
            screenshot entirely and point it at the textual surfaces, while
            keeping the verified-frames bookkeeping coherent */
         const blocks = runState.vision
           ? await frameImageBlocks({ ...f, html: runState.redaction.redact(f.html ?? '') })
           : `Screenshot skipped: the selected model cannot view images. Frame "${redactPii(f.name)}" is ${f.width}×${f.height}px. Verify your work with get_frame_html and inspect_frame instead.`
+        if (runState.vision && typeof blocks !== 'string') {
+          /* drafts this run made before this one: the check asks later drafts for other devices */
+          const created = [...(runState.createdFrames ?? [])]
+            .flatMap((id) => store.getFrame(id) ?? [])
+            .filter((draft) => draft.canvasId === canvasId)
+          const earlier = earlierDrafts(f, created).map((draft) => ({ name: redactPii(draft.name), html: draft.html }))
+          const check = await designCheckText({ ...f, html: runState.redaction.redact(f.html ?? '') }, earlier)
+          if (check) blocks.push({ type: 'text', text: check })
+          if (designCheckOpen(check)) runState.openFindings?.set(f.id, redactPii(f.name))
+          else runState.openFindings?.delete(f.id)
+        }
         if (runState.mutatedFrames.has(input.frame_id)) {
           runState.verifiedFrames.add(input.frame_id)
         }

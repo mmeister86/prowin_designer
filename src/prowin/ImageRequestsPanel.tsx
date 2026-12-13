@@ -15,7 +15,7 @@ import {
   useImageRequests,
 } from './imageRequests'
 
-const ASPECT = { square: 'Quadrat', landscape: 'Querformat', portrait: 'Hochformat' } as const
+const ASPECT = { square: 'Quadrat', landscape: 'Querformat', portrait: 'Hochformat', story: 'Story 9:16' } as const
 
 function RequestCard({ canvasId, request }: { canvasId: string; request: ImageRequest }) {
   const [busy, setBusy] = useState(false)
@@ -100,7 +100,8 @@ export function ImageRequestsPanel({ canvasId }: { canvasId: string }) {
     <div className="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain">
       <h2 className="px-4 pt-3 text-label font-medium text-ink">Bildanfragen</h2>
       <p className="px-4 pb-2 pt-1 text-caption text-ink-faint">
-        Jede Generierung verursacht Kosten bei Magnific. Persönliche Daten werden vor dem Senden entfernt.
+        Jede Generierung verursacht Kosten bei Magnific. Bilder für Deine Agent-Aufträge entstehen direkt, Anfragen
+        externer KI-Agenten gibst Du hier frei. Persönliche Daten werden vor dem Senden entfernt.
       </p>
       {visible.length === 0 ? (
         <div className="px-4 py-6 text-center text-label text-ink-faint">Keine offenen Bildanfragen.</div>

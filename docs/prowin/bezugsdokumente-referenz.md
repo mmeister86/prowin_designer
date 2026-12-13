@@ -302,8 +302,8 @@ Der [Testkorpus](evidence/requesty-benchmark-corpus.json) enthält 20 deutsche T
 ### R4.5 Limits, UX und Kosten 🔄
 
 - **Usage-Limits (Vorschlag aus der Spec, pro Pro-Nutzerin und Monat):** Text 100 · Layout 30 · Bild 20 · Komplett-Design 10 · Brand-Analyse 3. Free: keine KI, eventuell 5 Probeaufrufe. Im Fork über das Allowance-System (Umsetzung § 7.3).
-- **UX-Prinzipien bleiben:** drei Vorschläge statt einem · „Übernehmen / Anpassen / Nochmal“ (Nochmal mit leicht erhöhter Temperatur) · Bildgenerierung nur auf ausdrücklichen Klick (Kostenkontrolle).
-- **Einmaliger KI-Hinweis in der UI** (Text aus § 6.3, um Magnific ergänzt): **umgesetzt** (TASK-21) im Onboarding. Er nennt HTML, Screenshots, Requesty (EU), die Platzhalter für E-Mail/Telefon/IBAN und Magnific als geplant (nur auf Klick, ohne Kontaktdaten im Prompt).
+- **UX-Prinzipien bleiben:** drei Vorschläge statt einem · „Übernehmen / Anpassen / Nochmal“ (Nochmal mit leicht erhöhter Temperatur) · Bildgenerierung nur nach ausdrücklicher Beauftragung (Kostenkontrolle). Seit 03.12.2026 (E-13, Nutzerentscheidung) gilt ein Auftrag an den eingebauten Agenten als diese Beauftragung, innerhalb der Tageslimits; Anfragen externer MCP-Agenten werden weiter per Klick freigegeben.
+- **Einmaliger KI-Hinweis in der UI** (Text aus § 6.3, um Magnific ergänzt): **umgesetzt** (TASK-21) im Onboarding. Er nennt HTML, Screenshots, Requesty (EU), die Platzhalter für E-Mail/Telefon/IBAN und Magnific (seit E-13: vom eingebauten Agenten im Auftrag erzeugt, Anfragen externer Agenten per Klick; ohne Kontaktdaten im Prompt).
 
 ### R4.6 DSGVO ✅ (Datenfluss angepasst, Q10 entschieden)
 

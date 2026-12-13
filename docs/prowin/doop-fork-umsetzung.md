@@ -485,11 +485,13 @@ export function defaultExportScale(preset?: FormatPresetId): number {
 - **Registry:** `shared/modelMenu.ts → IMAGE_MODELS` bekommt einen Eintrag `{ id: 'magnific-one', provider: 'magnific' }`. Die bisherigen Einträge (`openai`, `gemini`, `ark`) fliegen raus. `DOOP_IMAGE_MODEL=magnific-one`.
 - **Adapter:** Provider-Zweig `magnific` in `server/imageGen.ts`, mit `MAGNIFIC_API_KEY` (neu in `env.ts`). Endpunkte, Auth-Header und Async-Modell (Task-ID + Polling) **exakt aus der offiziellen API-Doku** übernehmen, nicht raten. Polling mit Timeout. Das Ergebnis landet über `storage.ts` als Asset.
 - **Brand Kit:** Ob die API ein Brand Kit referenzieren kann, sagt die Doku nicht (→ Q5, [Prüfung](magnific-pruefung.md)). Fallback: Bildsprache-Abschnitt aus `DESIGN-prowin.md` an den Prompt anhängen (Prompt-Enhancement-Muster → R4.4).
-- **Bildgenerierung nur auf ausdrücklichen Klick**, nicht automatisch durch den Agent ohne Bestätigung. Das ist der teuerste Schritt (→ R4.5).
+- **Bildgenerierung nur nach ausdrücklicher Beauftragung**, nicht automatisch durch den Agent ohne Bestätigung. Das ist der teuerste Schritt (→ R4.5). Seit 03.12.2026 (E-13, Nutzerentscheidung) gilt ein Auftrag an den eingebauten Agenten als Freigabe, im Rahmen der Tageslimits; Anfragen externer MCP-Agenten bleiben klickpflichtig.
 - **Prompt-Regeln (im Adapter erzwungen, nicht nur im Agent-Prompt):**
   - Suffix „no text, no letters, no logos, no watermarks“. Text gehört immer ins HTML.
   - **Keine personenbezogenen Daten** im Bildprompt. Namen, Telefonnummern und Adressen aus dem Canvas-Kontext werden vor dem Request entfernt (einfacher Regex- und Rollen-Filter auf `contact`/`date`-Inhalte).
 - **Rate Limit:** bestehendes `MCP_GENERATIONS_PER_MIN` weiterverwenden.
+- **Seitenverhältnisse:** `square` 1:1, `landscape` 3:2, `portrait` 2:3 und seit 03.12.2026 `story` 9:16 für vollflächige Story-Hintergründe.
+- **Referenzboards (03.12.2026):** Stilvorlagen für den eingebauten Agenten in drei Ebenen (proWIN, Team, privat), live gelesen und ohne Weitergabe an Magnific. Entwurf: [Referenzboards](../superpowers/specs/2026-12-03-referenzboards-design.md), Code in `server/prowin/referenceBoards*.ts` und `src/prowin/ReferenceBoardsPanel.tsx`.
 
 ---
 

@@ -39,9 +39,13 @@ Zusätzliche Entscheidungen während der Umsetzung (Controller, gleicher Auftrag
 - Dev-Origin (Vite-Port/LAN-Host) wird nur außerhalb von Produktion als gleiche Origin akzeptiert, wenn Origin und Host übereinstimmen.
 - Die Abnahme (TASK-41) nutzt einen simulierten Transport und stubbt den Ergebnis-Download; sie behauptet keine Live-Verifikation.
 
+Änderung vom 03.12.2026 (**vom Nutzer entschieden**: „der Agent darf nach Beauftragung direkt Bilder generieren“):
+
+- **E-13 Auftrag als Freigabe:** Fordert der eingebaute Agent (Resident) per `generate_image` ein Bild an, gibt der Server die Anfrage sofort im Namen der Person frei, die den Auftrag erteilt hat (`confirmImageRequestForRequester`). Es gelten dieselben Bedingungen wie beim Klick: dauerhafter Zugriff (E-3), Tages- und Minutenlimits (E-4), eine gezählte Freigabe in `image_request_confirmations`, PII-Filter (E-8). Ohne dauerhaften Zugriff oder bei erreichtem Limit bleibt die Anfrage `pending` und kann im Panel freigegeben werden. Höchstens 4 Bilder je Auftrag. Externe MCP-Agenten erhalten weiterhin keinen Freigabeweg (E-3 gilt für sie unverändert); der Local Agent hat kein `generate_image`. Ersetzt für den Resident die Vorgabe „nur auf ausdrücklichen Klick“ (R4.5, Umsetzung § 11). `screenshot_frame` wartet bis zu 120 s auf laufende Bilder des Frames.
+
 ## Consequences
 
-- Kein Agent kann Kosten auslösen; Kosten sind nur über zählbasierte Limits begrenzt, bis der Creditpreis vorliegt (TASK-84). Ein creditbasiertes Limit bleibt Folgearbeit.
+- Seit E-13 löst ein Auftrag an den eingebauten Agenten bis zu 4 Bildgenerierungen ohne weiteren Klick aus; externe Agenten können keine Kosten auslösen. Kosten sind nur über zählbasierte Limits begrenzt, bis der Creditpreis vorliegt (TASK-84). Ein creditbasiertes Limit bleibt Folgearbeit.
 - Annahme einer Serverinstanz (Mutex, Pro-Minute-Zähler, Wiederherstellung beim Start); bei mehreren Instanzen sind diese Teile nicht korrekt.
 - Der Bildprompt geht an Magnific (Region/DPA offen) und wird von keiner Requesty-Prüfung erfasst; das Egress-Journal deckt nur den Testprozess und nicht den Ergebnis-Download ab.
 - Der Nutzer muss einen bezahlten Live-Lauf freigeben und die Anfrage an Magnific senden; siehe `docs/prowin/m5-abnahme.md` und `docs/prowin/magnific-anfrage-entwurf.md`.

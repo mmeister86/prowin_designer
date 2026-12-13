@@ -1,5 +1,6 @@
 import type { Canvas } from '../shared/types.ts'
 import { hasRole, isWorkspaceMember } from './workspaces.ts'
+import { boardAccess } from './prowin/referenceBoards.ts'
 
 /**
  * Canvas access, Figma-style: private by default. The owner always has
@@ -25,6 +26,9 @@ export function isAdmin(user: { role?: string | null } | undefined): boolean {
 }
 
 export function canAccessCanvas(userId: string | undefined, canvas: Canvas): boolean {
+  /* proWIN reference boards: only their maintainers open them, whatever the sharing fields say */
+  const board = boardAccess(userId, canvas)
+  if (board !== undefined) return board
   if (!canvas.ownerId) return true
   if (!userId) return false
   if (canvas.ownerId === userId) return true
@@ -38,6 +42,8 @@ export function canAccessCanvas(userId: string | undefined, canvas: Canvas): boo
  *  design-sync keys: a bearer secret minted or read through a share link
  *  would keep writing frames long after the owner turns the link off. */
 export function hasDurableCanvasAccess(userId: string | undefined, canvas: Canvas): boolean {
+  const board = boardAccess(userId, canvas)
+  if (board !== undefined) return board
   if (!userId || !canvas.ownerId) return false
   if (canvas.ownerId === userId || !!canvas.memberIds?.includes(userId)) return true
   return !!canvas.workspaceId && isWorkspaceMember(canvas.workspaceId, userId)
@@ -48,6 +54,9 @@ export function hasDurableCanvasAccess(userId: string | undefined, canvas: Canva
  *  control of the work done in its space. */
 export function canManageCanvas(userId: string | undefined, canvas: Canvas): boolean {
   if (!userId) return false
+  /* a board is managed by its current maintainers, not by whoever happens to own the row */
+  const board = boardAccess(userId, canvas)
+  if (board !== undefined) return board
   if (canvas.ownerId === userId) return true
   return !!canvas.workspaceId && hasRole(canvas.workspaceId, userId, 'owner')
 }

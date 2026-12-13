@@ -29,7 +29,22 @@ export function isIban(match: string): boolean {
   return compact >= 15 && compact <= 34
 }
 
-function replaceMatches(text: string, replacement: (kind: PiiKind, match: string) => string): string {
+/* SVG geometry is a run of numbers ("0 0 1080 1080", path data) that the phone pattern takes for a number. The
+   Resident renders the redacted markup, so a rewritten viewBox or path showed it a mis-scaled shape. These three
+   attributes are never shown as text and pass as they are, but only while they hold geometry and nothing else:
+   a viewBox of four numbers, a point list, path data that starts with a move. The value patterns are plain
+   character classes (and one fixed count), so markup cannot make them backtrack. */
+const NUM = String.raw`[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?`
+const GEOMETRY = new RegExp(
+  String.raw`(?<=\s)(?:` +
+    String.raw`viewBox\s*=\s*(["'])\s*${NUM}(?:[\s,]+${NUM}){3}\s*\1` +
+    String.raw`|points\s*=\s*(["'])[\d\s.,+\-e]*\2` +
+    String.raw`|d\s*=\s*(["'])\s*m[\d\s.,+\-emlhvcsqtaz]*\3` +
+    ')',
+  'gi',
+)
+
+function replacePii(text: string, replacement: (kind: PiiKind, match: string) => string): string {
   return (
     text
       .replace(EMAIL, (match) => replacement('email', match))
@@ -37,6 +52,16 @@ function replaceMatches(text: string, replacement: (kind: PiiKind, match: string
       .replace(IBAN, (match) => (isIban(match) ? replacement('iban', match) : match))
       .replace(PHONE, (match) => (isPhone(match) ? replacement('phone', match) : match))
   )
+}
+
+function replaceMatches(text: string, replacement: (kind: PiiKind, match: string) => string): string {
+  let out = ''
+  let at = 0
+  for (const geometry of text.matchAll(GEOMETRY)) {
+    out += replacePii(text.slice(at, geometry.index), replacement) + geometry[0]
+    at = geometry.index + geometry[0].length
+  }
+  return out + replacePii(text.slice(at), replacement)
 }
 
 export function redactPii(text: string): string {

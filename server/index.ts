@@ -5,6 +5,8 @@ import { TemplateMetaError } from './prowin/templateMeta.ts'
 import { creatorRouter, permissionIdentity } from './prowin/accounts.ts'
 import { createImageRequestRouter } from './prowin/imageRequestRoutes.ts'
 import { recoverInterruptedImageRequests, wireImageRequests } from './prowin/imageRequests.ts'
+import { hydrateReferenceBoards, shareBlockedReason } from './prowin/referenceBoards.ts'
+import { createReferenceBoardRouter } from './prowin/referenceBoardRoutes.ts'
 import { env } from './env.ts'
 import { canvasPages, samePages } from '../shared/pages.ts'
 import { FIRST_CANVAS_PATH } from '../shared/firstCanvas.ts'
@@ -97,6 +99,7 @@ const normalizedFrames = await migrateFrameBrands(db)
 if (normalizedFrames) data = await persist.hydrate()
 store.init(data.canvases)
 await workspaces.hydrateWorkspaces() // before the first request: canAccessCanvas reads membership
+await hydrateReferenceBoards() // after canvases and workspaces: drops marks whose canvas or workspace is gone
 await webhooks.hydrateWebhooks()
 billing.reportBillingConfig()
 actions.hydrateLogs(data)
@@ -629,6 +632,13 @@ app.post('/api/mcp-consent/:code', async (req, res, next) => {
 /* Canvas access on the REST surface: resolve the canvas (or the frame's
    canvas) and run it through canAccessCanvas before touching anything.
    Both helpers write the error response themselves and return null. */
+/* proWIN reference boards cannot be shared (link edit, invites, workspaces, publishing) */
+function rejectBoardShare(res: express.Response, canvasId: string): boolean {
+  const blocked = shareBlockedReason(canvasId)
+  if (blocked) res.status(409).json({ error: blocked })
+  return !!blocked
+}
+
 function requireCanvas(req: express.Request, res: express.Response, canvasId: string) {
   const c = store.getCanvas(canvasId)
   if (!c) {
@@ -670,6 +680,7 @@ function requireFrame(req: express.Request, res: express.Response, frameId: stri
 }
 
 app.use(createImageRequestRouter({ requireCanvas }))
+app.use(createReferenceBoardRouter())
 app.use('/api/local-agent', localAgentRouter)
 app.use('/api/notifications', notificationsRouter)
 app.use('/api/webhooks', webhooksRouter)
@@ -840,6 +851,7 @@ app.get('/api/canvases/:id', (req, res) => {
 app.put('/api/canvases/:id/publish', (req, res) => {
   const c = requireCanvas(req, res, req.params.id)
   if (!c) return
+  if (rejectBoardShare(res, c.id)) return
   if (!canvasCapabilities(c).publish)
     return res
       .status(403)
@@ -873,6 +885,7 @@ app.put('/api/canvases/:id/workspace', (req, res) => {
   const target = req.body?.workspaceId
   if (target !== null && typeof target !== 'string')
     return res.status(400).json({ error: 'workspaceId muss die ID eines Arbeitsbereichs oder null sein.' })
+  if (target !== null && rejectBoardShare(res, c.id)) return
   if (!canManageCanvas(req.user!.id, c))
     return res.status(403).json({
       error: 'Nur der Eigentümer der Arbeitsfläche oder die Administration des Arbeitsbereichs kann sie verschieben.',
@@ -929,6 +942,7 @@ app.patch('/api/canvases/:id', (req, res) => {
   const { name, linkAccess } = req.body ?? {}
   /* the link policy is the owner's alone — collaborators can rename, not lock */
   if (linkAccess !== undefined) {
+    if (linkAccess === 'edit' && rejectBoardShare(res, c.id)) return
     if (c.ownerId !== req.user!.id)
       return res.status(403).json({ error: 'Nur der Eigentümer kann den Linkzugriff ändern.' })
     if (linkAccess !== 'edit' && linkAccess !== 'none')
@@ -974,6 +988,7 @@ app.post('/api/canvases/:id/members', async (req, res) => {
   const c = requireCanvas(req, res, req.params.id)
   if (!c) return
   if (c.ownerId !== req.user!.id) return res.status(403).json({ error: 'Nur der Eigentümer kann Personen einladen.' })
+  if (rejectBoardShare(res, c.id)) return
   const email = typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() : ''
   if (!email) return res.status(400).json({ error: 'Bitte gib eine E-Mail-Adresse ein.' })
   const [row] = await db

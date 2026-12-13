@@ -17,7 +17,16 @@ import {
   PanelTabsRoot,
 } from './ui/panel'
 import { Button } from './ui/button'
-import { BookOpenIcon, CheckIcon, ChevronDownIcon, CommentIcon, ImageIcon, PulseIcon, SparkIcon } from './ui/icons'
+import {
+  BookOpenIcon,
+  CheckIcon,
+  ChevronDownIcon,
+  CommentIcon,
+  GridIcon,
+  ImageIcon,
+  PulseIcon,
+  SparkIcon,
+} from './ui/icons'
 import { DotMatrix } from './ui/dot-matrix'
 import { Dot } from './ui/dot'
 import { isResidentLimit } from './TeamAllowance'
@@ -26,6 +35,7 @@ import { PromptBar } from './PromptBar'
 import { taskFrameId } from '../lib/taskFrame'
 import { useOpenThreadCount } from '../lib/comments'
 import { ImageRequestsPanel } from '../prowin/ImageRequestsPanel'
+import { ReferenceBoardsPanel } from '../prowin/ReferenceBoardsPanel'
 import { useOpenImageRequestCount } from '../prowin/imageRequests'
 
 const emptyNote = 'px-4 py-6 text-center text-[12px] text-ink-faint'
@@ -135,6 +145,13 @@ export function ActivityPanel({
               Bildanfragen
             </PanelIconTab>
             <PanelIconTab
+              value="references"
+              icon={<GridIcon />}
+              title="Referenzen – Referenzboards, die der Agent als Stilvorlage nutzt"
+            >
+              Referenzen
+            </PanelIconTab>
+            <PanelIconTab
               value="memory"
               icon={<BookOpenIcon />}
               title="Designwissen – Referenzen, Regeln und Entscheidungen für alle Agenten dieser Arbeitsfläche"
@@ -160,6 +177,9 @@ export function ActivityPanel({
         </PanelTabPanel>
         <PanelTabPanel value="images" className={tabEnter}>
           <ImageRequestsPanel canvasId={canvasId} />
+        </PanelTabPanel>
+        <PanelTabPanel value="references" className={tabEnter}>
+          <ReferenceBoardsPanel canvasId={canvasId} />
         </PanelTabPanel>
         <PanelTabPanel value="memory" className={tabEnter}>
           <MemoryPanel />

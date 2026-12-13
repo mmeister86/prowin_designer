@@ -10,6 +10,7 @@ import {
   primaryKey,
   jsonb,
 } from 'drizzle-orm/pg-core'
+import { sql } from 'drizzle-orm'
 import type { CanvasPageInfo } from '../../shared/types.ts'
 import type { Schedule, Step } from '../../shared/automations.ts'
 
@@ -635,5 +636,29 @@ export const imageRequestConfirmations = pgTable(
   (t) => [
     index('image_request_confirmations_at_idx').on(t.confirmedAt),
     index('image_request_confirmations_user_idx').on(t.userId, t.confirmedAt),
+  ],
+)
+
+/** proWIN reference boards (style sources for the agent): a mark on an ordinary canvas. No foreign
+ *  keys: canvases and workspaces are written fire-and-forget, so the mark could land first; boot
+ *  hydration drops marks whose canvas or workspace is gone. See server/prowin/referenceBoards.ts. */
+export const referenceBoards = pgTable(
+  'reference_boards',
+  {
+    canvasId: text('canvas_id').primaryKey(),
+    /** 'prowin' | 'team' | 'personal' */
+    scope: text('scope').notNull(),
+    /** set for 'team' only */
+    workspaceId: text('workspace_id'),
+    createdBy: text('created_by').notNull(),
+    createdAt: bigint('created_at', { mode: 'number' }).notNull(),
+  },
+  (t) => [
+    uniqueIndex('reference_boards_personal_idx')
+      .on(t.createdBy)
+      .where(sql`${t.scope} = 'personal'`),
+    uniqueIndex('reference_boards_team_idx')
+      .on(t.workspaceId)
+      .where(sql`${t.scope} = 'team'`),
   ],
 )
