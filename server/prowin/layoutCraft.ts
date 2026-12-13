@@ -126,12 +126,12 @@ Allowed, at most three device types per design (the shape kit in § 4a counts):
   panel, with a short line beside it ("7 Gründe, warum …"). Never invent a number.
 - Colour panel or band: solid, square corners, touching at least one frame edge, holding the
   text group.
-- Paper note: one off-white rectangle rotated 2–4° with a short translucent tape strip on
-  top, holding a marker question or the contact; no shadow, no rounded corners.
+- Paper note: the torn note from § 4a, holding a marker question or the contact.
 - Arrow: the hand-drawn arrow from § 4a, pointing from a marker note to the CTA, the
   product area or the photo.
-Forbidden: pill buttons, chips, tags, floating rounded cards, drop shadows, checkmark icon
-lists, hairline dividers, input or app UI imitations, and labelled info grids or columns
+Forbidden: pill buttons, chips, floating rounded cards, drop shadows (only the § 4a paper
+pieces keep their soft shadow), checkmark icons (benefits get the hand-drawn ticks of § 4a),
+hairline dividers, input or app UI imitations, and labelled info grids or columns
 ("Wann / Wo / Anmeldung" with values under each label, tables): that is a web page. Facts read
 as a sentence or as stacked lines, the date carried by a stamp, a numeral or a band. A graphic
 cannot be clicked.
@@ -147,7 +147,8 @@ ${PROWIN_SHAPES}
 - People are part of the proWIN look: candid, laughing women of 30–50 with friends at a
   table, a mother with her child, a group at a party. Show them as a scene, never as a
   single portrait placed as the advertiser (DESIGN-prowin.md § 7): no person directly beside
-  or above the contact name, no quotes put in their mouth. The KI note covers the image.
+  or above the contact name, no quotes or speech bubbles put in their mouth. Only the
+  advertiser's own photo from her board may stand as her portrait (§ 4a). The KI note covers the image.
 - Full-bleed is the default (cover look): ask Magnific for a calm, softly blurred area where
   the headline goes (usually the top 35–40 %, e.g. "bright window wall in the upper third")
   and place the headline there; a local gradient scrim under white text is allowed, a wash
@@ -206,8 +207,11 @@ Name each frame after its concept.
 3. Every text block starts on the margin; spacing comes from the scale; nothing collides,
    nothing sits in a safe zone, no leftover hole.
 4. Only the listed faces and weights, at most six sizes, no widows, headline balanced.
-5. No UI shapes: no pills, chips, rounded cards, shadows or checkmark lists. Not every
-   device is a rectangle: most designs carry one organic device from § 4a.
+5. No UI shapes: no pills, chips, rounded cards or icon lists; shadows only on § 4a paper.
+   Not every device is a rectangle: most designs carry a ground shape or a mark from § 4a,
+   and the drafts of one request use different ones.
 6. Text reads cleanly: nothing small on a busy photo area; the logo sits on a calm area.
 7. Drafts differ in composition, not just colour. If two read alike, rework one.
+8. Every frame you create is a draft for the requester and stays on the canvas: never create
+   test, scratch or helper frames (look at a board image with get_reference instead).
 Fix what fails and take a new screenshot before you finish.`
