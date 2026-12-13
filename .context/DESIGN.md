@@ -9,8 +9,9 @@
 - UI/API/MCP share the 64,000-character guideline limit in `shared/guidelines.ts`; startup rejects
   missing, empty or oversized wrapped brand sources.
 - Frame fonts are self-hosted under `public/fonts/` and declared in `server/prowin/brandTokens.ts`
-  (Sofia Sans 300–900, Sofia Sans Condensed 700/800, LT Kai brush, Permanent Marker as the Apache-2.0
-  stand-in for the commercial LTC Flash marker). `frameBrand.ts` adds the type roles
+  (Sofia Sans 300–900, Sofia Sans Condensed 700/800, LT Kai brush, Kalam Bold as the OFL
+  stand-in for the commercial LTC Flash marker; the retired Permanent Marker stays hosted for saved
+  frames). `frameBrand.ts` adds the type roles
   `--prowin-font-display|text|brush|hand` and turns off synthetic bold.
 
 Design tokens live in `src/styles.css` as CSS custom properties, mapped into Tailwind 4 via

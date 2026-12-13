@@ -63,7 +63,11 @@ export const BRAND_FONTS = [
     range: LATIN_EXT,
   },
   { family: 'Sofia Sans Condensed', weight: 800, file: 'sofia-sans-condensed-latin-800-normal.woff2', range: LATIN },
-  // Marker hand for notes and ribbons; Apache-2.0 stand-in for the commercial LTC Flash seen in proWIN print.
+  // Marker hand for notes and ribbons: Kalam Bold (OFL 1.1), the free stand-in for the commercial LTC Flash
+  // seen in proWIN print. It writes mixed case with real lowercase, as the original does.
+  { family: 'Kalam', weight: 700, file: 'kalam-latin-ext-700-normal.woff2', range: LATIN_EXT },
+  { family: 'Kalam', weight: 700, file: 'kalam-latin-700-normal.woff2', range: LATIN },
+  // Retired marker hand (all letters drawn as capitals); still hosted so frames saved with it keep rendering.
   { family: 'Permanent Marker', weight: 400, file: 'permanent-marker-latin-400-normal.woff2', range: LATIN },
   {
     family: 'Roboto',

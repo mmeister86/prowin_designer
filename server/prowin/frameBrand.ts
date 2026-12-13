@@ -13,7 +13,7 @@ export function brandStyle(origin = env.BETTER_AUTH_URL): string {
     .join(';')
   /* Type roles of the social design system (socialDesign.ts). A weight the hosted cuts do not
      cover falls back to the nearest real cut instead of a smeared synthetic bold. */
-  const typeRoles = `--prowin-font-display:'Sofia Sans Condensed','Sofia Sans',Arial,sans-serif;--prowin-font-text:'Sofia Sans',Arial,sans-serif;--prowin-font-brush:'LT Kai',cursive;--prowin-font-hand:'Permanent Marker',cursive`
+  const typeRoles = `--prowin-font-display:'Sofia Sans Condensed','Sofia Sans',Arial,sans-serif;--prowin-font-text:'Sofia Sans',Arial,sans-serif;--prowin-font-brush:'LT Kai',cursive;--prowin-font-hand:'Kalam',cursive`
   return `<style data-od-brand>${fonts}\n:root{${tokens};${typeRoles}}html{font-synthesis-weight:none}</style>`
 }
 

@@ -41,7 +41,7 @@ describe('proWIN core font assets', () => {
     )
   })
 
-  it('ships the Permanent Marker hand (Apache-2.0) with byte-identical Fontsource files', () => {
+  it('keeps the retired Permanent Marker file for frames saved with it', () => {
     const file = 'permanent-marker-latin-400-normal.woff2'
     const publicBytes = readFileSync(path.join(ROOT, 'public', 'fonts', file))
     expect(publicBytes.subarray(0, 4).toString('ascii')).toBe('wOF2')
@@ -53,6 +53,19 @@ describe('proWIN core font assets', () => {
     expect(readFileSync(path.join(ROOT, 'public', 'fonts', 'permanent-marker-LICENSE'), 'utf8')).toContain(
       'Apache License',
     )
+  })
+
+  it('ships the Kalam marker hand (OFL) with byte-identical Fontsource files', () => {
+    for (const subset of ['latin', 'latin-ext']) {
+      const file = `kalam-${subset}-700-normal.woff2`
+      const publicBytes = readFileSync(path.join(ROOT, 'public', 'fonts', file))
+      expect(publicBytes.subarray(0, 4).toString('ascii'), file).toBe('wOF2')
+      expect(
+        publicBytes.equals(readFileSync(path.join(ROOT, 'node_modules', '@fontsource', 'kalam', 'files', file))),
+        file,
+      ).toBe(true)
+    }
+    expect(readFileSync(path.join(ROOT, 'public', 'fonts', 'kalam-LICENSE'), 'utf8')).toContain('SIL OPEN FONT LICENSE')
   })
 
   it('ships the Kaushan Script placeholder with byte-identical Fontsource files', () => {
