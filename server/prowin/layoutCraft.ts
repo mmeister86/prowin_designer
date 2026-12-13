@@ -68,22 +68,23 @@ ONE flex column that spans the frame minus its margins:
 Every frame carries these variables: \`--prowin-font-text\` (Sofia Sans, weights
 300/400/500/600/700/800/900), \`--prowin-font-display\` (Sofia Sans Condensed 700/800),
 \`--prowin-font-brush\` ('LT Kai', proWIN's own brush script) and \`--prowin-font-hand\`
-('Permanent Marker', a marker hand). No other face or weight exists; never use Roboto (web UI
-only), Arial, Inter, system fonts or 'Kaushan Script' in graphics.
+('Kalam', a bold felt-marker hand that writes mixed case, one cut). No other face or weight
+exists; never use Roboto (web UI only), Arial, Inter, system fonts, 'Kaushan Script' or 'Permanent Marker' in graphics.
 
 | Voice | Face, weight | Post | Story | Line height |
 | --- | --- | --- | --- | --- |
 | Headline (cover voice, default) | text 900 | 110–160 px | 150–210 px | 0.92–1.0 |
 | Headline (dense / long words / series titles in caps) | display 800 | 120–170 px | 170–220 px | 0.9–0.95 |
 | Brush second voice | brush 400 | 0.55–0.75 × headline | same | 1.0 |
-| Marker note / ribbon / question | hand 400 | 40–56 px | 52–64 px | 1.1 |
+| Marker note / ribbon / question | hand (its one bold cut) | 44–60 px | 56–72 px | 1.1 |
 | Subline / benefits | text 600 (emphasis 800) | 40–48 px | 52–60 px | 1.2 |
 | Details, contact, small print | text 400, name 800 | 30–34 px | 38–42 px | 1.3 |
 | KI note | text 400 | 20–22 px | 24–26 px | 1.2 |
 
-Facebook 1200×630: headline 84–110 px, subline 34–40 px, details 26–30 px. A4: headline
-64–96 px, subline 26–32 px, details 15–18 px. A story is seen full screen on a phone: its
-type is larger than a post's, never the post's sizes on a taller canvas.
+Facebook 1200×630: headline 84–110 px, subline 34–40 px, details 26–30 px, KI note 18–20 px.
+A4: headline 64–96 px, subline 26–32 px, details 15–18 px, KI note 12–14 px. A story is seen
+full screen on a phone: its type is larger than a post's, never the post's sizes on a taller
+canvas.
 
 - Headline: one or two short lines (three at most), broken by meaning with <br>, with
   \`text-wrap: balance\`. Never hyphenate a headline word across lines ("Frühjahrs-/putz"):
@@ -95,7 +96,8 @@ type is larger than a post's, never the post's sizes on a taller canvas.
   ("Party, die verbindet.", "dein Team!", "ganz entspannt"). Never for facts, dates,
   prices or contact. At most two script phrases per design (brush and marker together).
 - Marker hand: questions, notes, ribbons and the CTA ("Starte JETZT!", "Was kann ich
-  verdienen?"). Short, never a paragraph.
+  verdienen?"). Short, never a paragraph. Written as a person writes, in mixed case; capitals
+  only for the one punch word, never a whole line in capitals.
 - Text colour on light grounds: near-black #231f20 (or var(--prowin-ci-dunkelgrau)); white
   on photos and dark fields. At most six sizes per frame including the KI note.
 - Body text: \`text-wrap: pretty\`; never leave one word alone on the last line.
@@ -160,9 +162,13 @@ ${PROWIN_SHAPES}
 - The original SVG, sized by width: 220–260 px on posts, 260–300 px on stories, 200–220 px on
   Facebook, 160–180 px on A4 (set \`width\` on the <img>, height auto). Use the product-world
   logo (symbiontische Reinigung, new wellness) for product posts and proWIN international
-  otherwise. Default position bottom right (proWIN's practice), top right is fine too; on a
-  calm light area or a light panel, with clear space at least the wordmark height. Never on
-  a busy part of the photo; no box, no shadow, no recolouring.
+  otherwise. Default position bottom right (proWIN's practice), top right is fine too.
+- The coloured logo stands only on white or a very light, neutral ground: a white closing
+  band, a white corner field that touches the frame edges, or a calm, bright, colourless part
+  of the photo. Never on a yellow, orange or blue field (its leaves and claim line vanish
+  there), never on a dark or busy area. On a colour poster the closing block with contact and
+  logo therefore stands on a white band or corner field. Clear space at least the wordmark
+  height; no free-floating box, no shadow, no recolouring.
 
 ### 7. Compositions (several drafts = several of these, never one skeleton recoloured)
 - (a) Cover: full-bleed lifestyle photo; huge headline and brush line in the calm top third;
@@ -171,13 +177,21 @@ ${PROWIN_SHAPES}
   Facebook); a white or colour field carries headline, brush line and closing block.
 - (c) Yellow poster: yellow or white ground, the headline as the visual (text 900, largest
   size), brush accent, benefit bars or a big numeral, optional photo panel bleeding off one
-  edge.
+  edge; on yellow, a white bottom band or corner field carries the logo.
 - (d) Panel: full-bleed photo; one solid colour panel touching the left or bottom edge
   (55–65 % wide) holds all text; optional paper note or ribbon.
-Name each frame after its concept.
+The occasion picks the devices (§ 4a "By occasion"): an offer does not look like a recruiting
+post, an invitation not like a product post. Never fall back on photo on top, wave edge and
+white closing block for every request. Name each frame after its concept.
 
 ### 8. Content rules for advertisers
 - Only facts from the request. No invented numbers, prices, dates, earnings or claims.
+- Every fact stands once: date, time, place, deadline, product name and contact channel each
+  appear in exactly one place. A stamp, tag or numeral that carries the date replaces the date
+  in the text lines. The brush line and the marker note add a feeling or a call; they never
+  repeat words of the headline, the subline or the details.
+- Proofread the German: article and gender follow the noun ("der ALLESKÖNNER" gives "Einer
+  für ALLES!", not "Eine"), compounds stay whole, du-Ansprache throughout.
 - Packshot first: when the request advertises a named product and the requester's own board
   holds an image of exactly that product (get_reference shows "Your own image: you may embed
   it"), embed that
@@ -196,12 +210,15 @@ Name each frame after its concept.
 - Badges such as "NEU!" only when the request carries that information. At most one.
 - The KI note "Mit Unterstützung von KI erstellt" stands as plain small text near the bottom
   edge (no box, no chip), readable in the export: at least 48 px from every edge and outside
-  the safe zone, so on a post it sits between the safe zone and the margin line.
+  the safe zone, so on a post it sits between the safe zone and the margin line. It keeps the
+  size of the type table and is never larger (it is a note, not a message), on one line, at
+  least 16 px below the contact.
 
 ### 9. Before you finish: look at every screenshot and check
 1. Read the measured design check under each screenshot and fix every finding (contrast,
-   busy background, margin, safe zone, collision, fonts, empty stretch) unless it is clearly
-   wrong. Then the thumbnail test: at a fifth of its size, headline and photo read at once.
+   busy background, margin, safe zone, collision, fonts, empty stretch, logo ground, ground
+   shapes, variety between drafts, repetition) unless it is clearly wrong. Then the thumbnail
+   test: at a fifth of its size, headline and photo read at once.
 2. It looks like proWIN print, not a web page: heavy headline with one capital punch word,
    a handwritten second voice, solid brand-colour devices, warm photo.
 3. Every text block starts on the margin; spacing comes from the scale; nothing collides,

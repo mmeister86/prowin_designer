@@ -135,6 +135,66 @@ export const SHAPE_SNIPPETS = {
   portrait: `<div style="position:absolute;left:520px;top:80px;width:500px;height:500px;border-radius:50%;overflow:hidden"><img src="OWN_PORTRAIT" alt="" style="width:100%;height:100%;object-fit:cover"></div><svg viewBox="0 0 300 300" style="position:absolute;left:490px;top:50px;width:560px;height:560px;transform:rotate(-8deg)"><path fill="none" stroke="#4faf4d" stroke-width="5" stroke-linecap="round" d="${PORTRAIT_RING_PATH}"/></svg>`,
 } as const
 
+/** How findings name a device. The order is the kit's: ground shapes, marks, paper, world motifs. */
+export const DEVICE_LABELS = {
+  wave: 'wave edge',
+  arch: 'arch',
+  blob: 'organic photo shape',
+  puzzle: 'puzzle piece',
+  swash: 'brush swash',
+  ring: 'ring',
+  underline: 'underline',
+  ticks: 'hand-drawn ticks',
+  sparks: 'sparks',
+  arrow: 'arrow',
+  bubble: 'speech bubble',
+  taped: 'taped photo',
+  tag: 'swing tag',
+  note: 'torn note',
+  silhouette: 'brand silhouette',
+  foam: 'foam bubbles',
+  citrus: 'citrus slice',
+  portrait: 'portrait with ring',
+} as const
+
+export type Device = keyof typeof DEVICE_LABELS
+
+/** Ground shapes a frame's markup shows; round fields are plain CSS circles and are measured in the render. */
+export const GROUND_DEVICES: readonly Device[] = ['wave', 'arch', 'blob', 'puzzle']
+
+/** What marks each device in a frame's markup: the start of its path, which survives recolouring and resizing. */
+const head = (d: string) => d.slice(0, 18)
+const SIGNATURES: Record<Device, (string | RegExp)[]> = {
+  wave: [head(WAVE_PATH), head(WAVE_V_PATH)],
+  arch: [/border-radius:\s*999px 999px 0 0/],
+  blob: [head(BLOB_PATH)],
+  puzzle: [head(PUZZLE_PATH)],
+  swash: [head(BRUSH_SWASH_PATH)],
+  ring: [head(RING_PATH)],
+  underline: [head(UNDERLINE_PATH)],
+  ticks: [head(CHECK_PATH)],
+  sparks: [head(SPARK_PATH)],
+  arrow: [head(ARROW_PATH)],
+  bubble: [head(BUBBLE_PATH)],
+  taped: [TAPE_EDGE.slice(0, 22)],
+  tag: ['M100 0V100H40L0 50L40 0Z'],
+  note: [TORN_EDGE.slice(0, 24)],
+  silhouette: [head(LEAF_PATH), head(DROP_PATH)],
+  foam: ['stroke="rgba(255,255,255,.85)"'],
+  citrus: ['A82 82 0 0 1'],
+  portrait: [head(PORTRAIT_RING_PATH)],
+}
+
+/**
+ * The kit devices a frame uses, in kit order. Agents reached for the wave edge in every second
+ * draft and never for half of the kit, so the design check compares the drafts of one request.
+ */
+export function devicesOf(html: string): Device[] {
+  return (Object.keys(SIGNATURES) as Device[]).filter((device) =>
+    SIGNATURES[device].some((mark) => (typeof mark === 'string' ? html.includes(mark) : mark.test(html))),
+  )
+}
+
 const s = SHAPE_SNIPPETS
 
 export const PROWIN_SHAPES = `### 4a. Shape kit: organic devices instead of boxes
@@ -147,6 +207,25 @@ Four families. Per design: at most one ground shape (A), one or two marks (B), a
 paper piece (C), at most one world motif (D); still at most three device types in all (§ 4).
 Most designs carry at least one device from A or B. Several drafts of one request use different
 ground shapes or none, so no two drafts share the same device set.
+
+By occasion: the request decides the devices. Take them from the line that fits, and give each
+draft of the request a different pick:
+- Recruiting, team: organic photo shape; benefit bars or hand-drawn ticks; ring or underline on
+  the punch word; torn note with arrow; a big numeral for a real number.
+- Invitation, party, Vorführung: taped photo; arch; quarter circle or round stamp carrying the
+  date; speech bubble.
+- Offer, deadline, Aktion: swing tag for the deadline; round stamp; brush swash under the claim;
+  a big numeral for a real number.
+- Product, symbiontische Reinigung: puzzle piece; halo and podium; sparks; foam bubbles; drop
+  silhouette.
+- Product, new wellness: arch; halo and podium; leaf silhouette; citrus slice (citrus scents
+  only); brush swash.
+- Introduction ("about me"): portrait with ring (her own photo only); speech bubble; torn note
+  with arrow; underline.
+The wave edge fits everything and is therefore the lazy choice:
+the wave edge builds at most one draft of a request. The other drafts let photo and field meet at
+a straight hard edge, or take a ground shape from their occasion line. The design check reports a
+second wave, a second ground shape in one design and two drafts with the same device set.
 
 A · Ground shapes (they build the layout, instead of a straight photo/field edge or a box)
 - Wave edge: the boundary between a photo and a colour field, any world. Place the svg so it

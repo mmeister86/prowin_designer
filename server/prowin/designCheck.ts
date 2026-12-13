@@ -4,6 +4,7 @@ import type { Frame } from '../../shared/types.ts'
 import { effectiveSafeZone } from '../../shared/prowin/safeZones.ts'
 import { loadFramePage } from '../screenshot.ts'
 import { BRAND_FONTS } from './brandTokens.ts'
+import { DEVICE_LABELS, GROUND_DEVICES, devicesOf } from './shapeKit.ts'
 
 /**
  * Measured design check for proWIN frames, appended to screenshot_frame results.
@@ -38,6 +39,22 @@ export interface TextLine {
   rects: Box[]
   /** set by an ancestor rotation or skew: its boxes are axis-aligned hulls, not its shape */
   rotated: boolean
+  /** rotation in degrees (clockwise) when `rotated` comes from a plain rotation; the hulls then give back the line */
+  angle?: number
+}
+
+/** A round field or arch of at least 200 px that is solid or carries a picture (translucent halos are not collected). */
+export interface Round {
+  box: Box
+  kind: 'circle' | 'arch'
+  /** a plain field that holds the logo: its white corner field, not a ground shape */
+  logo: boolean
+}
+
+/** What the check knows beyond this frame's render: its kit devices and the drafts made before it in the same run. */
+export interface DraftContext {
+  devices: string[]
+  earlier: { name: string; devices: string[] }[]
 }
 
 export interface Measured {
@@ -50,6 +67,7 @@ export interface Measured {
   packshots: Box[]
   /** alt and class text of the logos: names the product world */
   logoNames: string[]
+  rounds?: Round[]
 }
 
 export interface Pixels {
@@ -64,6 +82,16 @@ const MAX_CHECK_HEIGHT = 4000
 const MAX_SIZES = 6
 /** luminance spread behind a logo above which its claim line stops reading */
 const LOGO_BUSY = 0.1
+/** the coloured logo needs a light, colourless ground: yellow, orange and blue fields swallow its leaves and claim line */
+const LOGO_CHROMA = 0.3
+const LOGO_LIGHT = 0.55
+/** a round field from this size on builds the layout; smaller ones are stamps */
+const GROUND_ROUND = 360
+/** faces that stay hosted for saved frames but are no longer part of the design system */
+const RETIRED_FACES: Record<string, string> = {
+  'Permanent Marker':
+    'it draws every letter as a capital; the marker hand is var(--prowin-font-hand), written in mixed case',
+}
 const KI_NOTE = /Mit Unterstützung von KI/i
 
 /** Hosted family → weights, from the faces frameBrand.ts injects. */
@@ -94,20 +122,22 @@ interface TypeFloor {
   headline: number
   text: number
   note: number
+  /** the KI note is a note: it never grows into a message */
+  noteMax: number
 }
 
 /** Minimum sizes from the type table (layoutCraft.ts § 2); none for custom frames. */
 function typeFloorFor(frame: Pick<Frame, 'preset'>): TypeFloor | undefined {
   switch (frame.preset) {
     case 'ig-post':
-      return { name: 'post', headline: 110, text: 30, note: 20 }
+      return { name: 'post', headline: 110, text: 30, note: 20, noteMax: 22 }
     case 'ig-story':
     case 'wa-status':
-      return { name: 'story', headline: 150, text: 38, note: 24 }
+      return { name: 'story', headline: 150, text: 38, note: 24, noteMax: 26 }
     case 'fb-post':
-      return { name: 'Facebook post', headline: 84, text: 26, note: 18 }
+      return { name: 'Facebook post', headline: 84, text: 26, note: 18, noteMax: 20 }
     case 'a4':
-      return { name: 'A4 page', headline: 64, text: 15, note: 10 }
+      return { name: 'A4 page', headline: 64, text: 15, note: 10, noteMax: 14 }
     default:
       return undefined
   }
@@ -160,10 +190,12 @@ function collectText(): Measured {
     while (block.parentElement && block !== document.body && getComputedStyle(block).display.startsWith('inline'))
       block = block.parentElement
     let rotated = false
+    let angle: number | undefined
     for (let up: Element | null = el; up && !rotated; up = up.parentElement) {
       const t = getComputedStyle(up).transform
       const m = /^matrix\(([^,]+),\s*([^,]+),\s*([^,]+)/.exec(t)
       rotated = !!m && (Math.abs(Number(m[2])) > 0.01 || Math.abs(Number(m[3])) > 0.01)
+      if (m && rotated) angle = (Math.atan2(Number(m[2]), Number(m[1])) * 180) / Math.PI || undefined
     }
     let index = blocks.indexOf(block)
     if (index < 0) index = blocks.push(block) - 1
@@ -180,6 +212,7 @@ function collectText(): Measured {
       related: [],
       rects,
       rotated,
+      angle,
     })
   }
   const images: Box[] = []
@@ -194,7 +227,9 @@ function collectText(): Measured {
     if (r.width <= 1 || r.height <= 1) continue
     const box = { l: r.left, t: r.top, r: r.right, b: r.bottom }
     if (el.hasAttribute('data-packshot')) packshots.push(box)
-    if (el instanceof HTMLImageElement && /logo|prowin/i.test(`${el.alt} ${el.className}`)) {
+    /* a packshot's alt names the brand too ("proWIN ALLESKÖNNER"); it is the product, not the logo */
+    const named = el instanceof HTMLImageElement && /logo|prowin/i.test(`${el.alt} ${el.className}`)
+    if (el instanceof HTMLImageElement && named && !el.hasAttribute('data-packshot')) {
       el.setAttribute('data-check-logo', '')
       logos.push(box)
       logoNames.push(`${el.alt} ${el.className}`)
@@ -204,7 +239,38 @@ function collectText(): Measured {
     const own = blocks[line.block]
     line.related = blocks.flatMap((other, i) => (own && (own.contains(other) || other.contains(own)) ? [i] : []))
   }
-  return { lines, images, logos, packshots, logoNames }
+  /* round fields and arches: plain CSS shapes the markup does not name (quarter circle, round photo, arch) */
+  const rounds: Round[] = []
+  for (const el of document.body.querySelectorAll('*')) {
+    if (!(el instanceof HTMLElement)) continue
+    const cs = getComputedStyle(el)
+    if (cs.display === 'none' || cs.visibility === 'hidden') continue
+    const r = el.getBoundingClientRect()
+    if (r.width < 200 || r.height < 200) continue
+    const radius = (value: string) => {
+      const first = value.split(' ')[0] ?? '0'
+      return first.endsWith('%') ? (parseFloat(first) / 100) * r.width : parseFloat(first)
+    }
+    const top = Math.min(radius(cs.borderTopLeftRadius), radius(cs.borderTopRightRadius))
+    const bottom = Math.min(radius(cs.borderBottomLeftRadius), radius(cs.borderBottomRightRadius))
+    if (top < r.width * 0.45) continue
+    const circle = bottom >= r.width * 0.45 && Math.abs(r.width - r.height) <= Math.max(r.width, r.height) * 0.08
+    const arch = bottom <= 2 && r.height >= r.width * 1.3
+    if (!circle && !arch) continue
+    const pictured =
+      el.tagName === 'IMG' || cs.backgroundImage.includes('url(') || !!el.querySelector('img:not([data-check-logo])')
+    const fill = /rgba?\(([\d.]+),\s*([\d.]+),\s*([\d.]+)(?:,\s*([\d.]+))?\)/.exec(cs.backgroundColor)
+    const alpha = (fill ? (fill[4] === undefined ? 1 : Number(fill[4])) : 0) * Number(cs.opacity)
+    if (!pictured && alpha < 0.9) continue
+    const box = { l: r.left, t: r.top, r: r.right, b: r.bottom }
+    const holdsLogo = logos.some((logo) => {
+      const x = (logo.l + logo.r) / 2
+      const y = (logo.t + logo.b) / 2
+      return x > box.l && x < box.r && y > box.t && y < box.b
+    })
+    rounds.push({ box, kind: circle ? 'circle' : 'arch', logo: !pictured && holdsLogo })
+  }
+  return { lines, images, logos, packshots, logoNames, rounds }
 }
 
 interface Ink {
@@ -214,6 +280,35 @@ interface Ink {
   p10: number
   /** luminance standard deviation of the background behind (and just around) its glyphs */
   busy: number
+  /** a rotated run's glyphs as slanted rectangles, one per line; absent when its shape is unknown */
+  quads?: Point[][]
+}
+
+type Point = [number, number]
+
+interface LineBox {
+  cx: number
+  cy: number
+  w: number
+  h: number
+  cos: number
+  sin: number
+}
+
+/** The line box of a rotated run, recovered from its axis-aligned hull and the rotation angle. */
+function unrotate(hull: Box, angle: number): LineBox | undefined {
+  const rad = (angle * Math.PI) / 180
+  const c = Math.abs(Math.cos(rad))
+  const s = Math.abs(Math.sin(rad))
+  const den = c * c - s * s
+  /* near 45° a hull no longer tells length from height */
+  if (den < 0.2) return undefined
+  const W = hull.r - hull.l
+  const H = hull.b - hull.t
+  const w = (W * c - H * s) / den
+  const h = (H * c - W * s) / den
+  if (w <= 1 || h <= 1) return undefined
+  return { cx: (hull.l + hull.r) / 2, cy: (hull.t + hull.b) / 2, w, h, cos: Math.cos(rad), sin: Math.sin(rad) }
 }
 
 /** Glyph pixels of one run: where the magenta render differs from the glyph-less render. */
@@ -223,10 +318,15 @@ function inkOf(mask: Pixels, bare: Pixels, line: TextLine): Ink | undefined {
   const lums: number[] = []
   const box: Box = { l: Infinity, t: Infinity, r: -Infinity, b: -Infinity }
   const step = line.size >= 80 ? 2 : 1
+  const quads: Point[][] = []
   for (const rect of line.rects) {
     /* the content box is taller than the letters (font ascent/descent): scan the glyph band
        only, or tightly stacked neighbours would count as this run's ink */
     const mid = (rect.t + rect.b) / 2
+    /* a rotated run is scanned inside its slanted line, not across the whole hull around it */
+    const local = line.rotated && line.angle ? unrotate(rect, line.angle) : undefined
+    const band = local ? Math.min(local.h / 2, line.size * 0.5) : 0
+    const span = { u0: Infinity, u1: -Infinity, v0: Infinity, v1: -Infinity }
     const half = line.rotated ? (rect.b - rect.t) / 2 : Math.min((rect.b - rect.t) / 2, line.size * 0.5)
     const x0 = Math.max(0, Math.floor(rect.l))
     const x1 = Math.min(mask.width - 1, Math.ceil(rect.r))
@@ -234,6 +334,13 @@ function inkOf(mask: Pixels, bare: Pixels, line: TextLine): Ink | undefined {
     const y1 = Math.min(mask.height - 1, Math.ceil(mid + half))
     for (let y = y0; y <= y1; y += step)
       for (let x = x0; x <= x1; x += step) {
+        let u = 0
+        let v = 0
+        if (local) {
+          u = (x - local.cx) * local.cos + (y - local.cy) * local.sin
+          v = -(x - local.cx) * local.sin + (y - local.cy) * local.cos
+          if (Math.abs(u) > local.w / 2 || Math.abs(v) > band) continue
+        }
         const i = (y * mask.width + x) * 3
         const br = bare.data[i] ?? 0
         const bg = bare.data[i + 1] ?? 0
@@ -243,6 +350,10 @@ function inkOf(mask: Pixels, bare: Pixels, line: TextLine): Ink | undefined {
           Math.abs((mask.data[i + 1] ?? 0) - bg) +
           Math.abs((mask.data[i + 2] ?? 0) - bb)
         if (diff < 90) continue
+        span.u0 = Math.min(span.u0, u)
+        span.u1 = Math.max(span.u1, u)
+        span.v0 = Math.min(span.v0, v)
+        span.v1 = Math.max(span.v1, v)
         box.l = Math.min(box.l, x)
         box.r = Math.max(box.r, x + 1)
         box.t = Math.min(box.t, y)
@@ -253,12 +364,23 @@ function inkOf(mask: Pixels, bare: Pixels, line: TextLine): Ink | undefined {
           contrast(luminance(tr * ta + br * (1 - ta), tg * ta + bg * (1 - ta), tb * ta + bb * (1 - ta)), bgLum),
         )
       }
+    if (local && span.u0 <= span.u1)
+      quads.push(
+        (
+          [
+            [span.u0, span.v0],
+            [span.u1, span.v0],
+            [span.u1, span.v1],
+            [span.u0, span.v1],
+          ] as const
+        ).map(([u, v]): Point => [local.cx + u * local.cos - v * local.sin, local.cy + u * local.sin + v * local.cos]),
+      )
   }
   if (contrasts.length < 12) return undefined
   contrasts.sort((a, b) => a - b)
   const mean = lums.reduce((a, b) => a + b, 0) / lums.length
   const busy = Math.sqrt(lums.reduce((a, b) => a + (b - mean) ** 2, 0) / lums.length)
-  return { box, p10: contrasts[Math.floor(contrasts.length * 0.1)] ?? 0, busy }
+  return { box, p10: contrasts[Math.floor(contrasts.length * 0.1)] ?? 0, busy, ...(quads.length ? { quads } : {}) }
 }
 
 /** Tallest stretch of 8 px rows that carry no glyphs and are one flat colour edge to edge. */
@@ -294,8 +416,80 @@ function emptyBand(bare: Pixels, inked: Box[]): { from: number; to: number } | u
   return best
 }
 
-function overlaps(a: Box, b: Box, min: number): boolean {
-  return Math.min(a.r, b.r) - Math.max(a.l, b.l) > min && Math.min(a.b, b.b) - Math.max(a.t, b.t) > min
+/** The shapes of a run's ink: its tight box, or slanted rectangles when it is rotated (none when unknown). */
+function shapesOf(line: TextLine, ink: Ink): Point[][] {
+  if (line.rotated) return ink.quads ?? []
+  const { l, t, r, b } = ink.box
+  return [
+    [
+      [l, t],
+      [r, t],
+      [r, b],
+      [l, b],
+    ],
+  ]
+}
+
+/** How deep two convex shapes reach into each other, along the axis where they overlap least (0 when apart). */
+function penetration(a: Point[], b: Point[]): number {
+  let depth = Infinity
+  for (const shape of [a, b])
+    for (let i = 0; i < shape.length; i++) {
+      const [x1, y1] = shape[i]!
+      const [x2, y2] = shape[(i + 1) % shape.length]!
+      const length = Math.hypot(x2 - x1, y2 - y1)
+      if (length < 1e-6) continue
+      const nx = (y1 - y2) / length
+      const ny = (x2 - x1) / length
+      const along = (points: Point[]) => points.map(([x, y]) => x * nx + y * ny)
+      const pa = along(a)
+      const pb = along(b)
+      const overlap = Math.min(Math.max(...pa), Math.max(...pb)) - Math.max(Math.min(...pa), Math.min(...pb))
+      if (overlap <= 0) return 0
+      depth = Math.min(depth, overlap)
+    }
+  return depth === Infinity ? 0 : depth
+}
+
+/* words every proWIN line shares: a pair built on one of them ("für deine", "proWIN Beraterin") states no fact */
+const FILLER = new Set(
+  (
+    'prowin der die das den dem des ein eine einen einer einem und oder aber mit bei von vom für per bis auf aus zum zur ' +
+    'nach noch auch nur mehr ich du wir ihr sie mich dich mir dir sich mein meine meinen meiner meinem dein deine ' +
+    'deinen deiner deinem unser unsere unseren eure euer ist sind wird werde hast hat habe nicht jetzt hier wie was ' +
+    'wer wenn dass alle alles ganz sehr'
+  ).split(' '),
+)
+
+/** Word pairs that carry a fact: one with a digit ("19 Uhr"), or a real word beside another ("kleine Überraschung").
+    A pair never reaches across punctuation: "20. März · 19 Uhr" holds a date and a time, not "März 19". */
+function phrasesOf(text: string): { key: string; shown: string }[] {
+  const phrases: { key: string; shown: string }[] = []
+  for (const part of text.split(/[·•,;:!?|()/\n\u2013\u2014]+/)) {
+    const words = part.split(/[^\p{L}\p{N}]+/u).filter(Boolean)
+    for (let i = 0; i + 1 < words.length; i++) {
+      const a = words[i]!
+      const b = words[i + 1]!
+      if (FILLER.has(a.toLowerCase()) || FILLER.has(b.toLowerCase())) continue
+      const fact = /\d/.test(a + b)
+        ? a.length + b.length >= 4
+        : Math.max(a.length, b.length) >= 5 && Math.min(a.length, b.length) >= 3
+      if (fact) phrases.push({ key: `${a} ${b}`.toLowerCase(), shown: `${a} ${b}` })
+    }
+  }
+  return phrases
+}
+
+function sameArea(a: Box, b: Box): boolean {
+  const w = Math.min(a.r, b.r) - Math.max(a.l, b.l)
+  const h = Math.min(a.b, b.b) - Math.max(a.t, b.t)
+  if (w <= 0 || h <= 0) return false
+  const both = w * h
+  return both / ((a.r - a.l) * (a.b - a.t) + (b.r - b.l) * (b.b - b.t) - both) > 0.5
+}
+
+function label(device: string): string {
+  return (DEVICE_LABELS as Record<string, string>)[device] ?? device
 }
 
 export function analyzeDesign(
@@ -307,6 +501,7 @@ export function analyzeDesign(
   bare: Pixels,
   /** `bare` with the logos hidden: what stands behind them */
   plate?: Pixels,
+  context?: DraftContext,
 ): string[] {
   const findings: string[] = []
   const { lines } = measured
@@ -372,14 +567,24 @@ export function analyzeDesign(
       const b = lines[j]!
       const ia = inks[i]
       const ib = inks[j]
-      if (!ia || !ib || a.rotated || b.rotated || a.related.includes(b.block)) continue
-      if (overlaps(ia.box, ib.box, Math.max(4, Math.min(a.size, b.size) * 0.15)))
+      if (!ia || !ib || a.related.includes(b.block)) continue
+      /* a ribbon or swash is judged by its slanted line, so the hull around it accuses no neighbour */
+      const min = Math.max(4, Math.min(a.size, b.size) * 0.15)
+      const sb = shapesOf(b, ib)
+      if (shapesOf(a, ia).some((qa) => sb.some((qb) => penetration(qa, qb) > min)))
         findings.push(`Collision: ${quote(a.text)} runs into ${quote(b.text)}. Give each its own space.`)
     }
 
   /* 4. type system */
   const faces = new Set<string>()
-  for (const line of lines) if (!HOSTED[line.family]?.has(line.weight)) faces.add(`${line.family} ${line.weight}`)
+  const retired = new Set<string>()
+  for (const line of lines) {
+    const hosted = HOSTED[line.family]
+    if (RETIRED_FACES[line.family]) retired.add(line.family)
+    /* a family with one cut renders that cut at any weight (synthetic bold is off) */
+    else if (!hosted || (hosted.size > 1 && !hosted.has(line.weight))) faces.add(`${line.family} ${line.weight}`)
+  }
+  for (const family of retired) findings.push(`Font: ${family} is retired: ${RETIRED_FACES[family]}.`)
   for (const face of faces)
     findings.push(
       `Font: ${face} is not hosted and renders as a fallback. Use only the faces and weights of the design system.`,
@@ -436,6 +641,10 @@ export function analyzeDesign(
       )
     if (note && note.size < floor.note - 1)
       findings.push(`Type size: the KI note is ${note.size} px; on a ${floor.name} it is at least ${floor.note} px.`)
+    if (note && note.size > floor.noteMax + 1)
+      findings.push(
+        `Type size: the KI note is ${note.size} px; on a ${floor.name} it is at most ${floor.noteMax} px. It is a note, not a message.`,
+      )
   }
 
   /* 5. a story's photo carries it (layoutCraft.ts § 1) */
@@ -529,10 +738,15 @@ export function analyzeDesign(
   if (plate)
     for (const logo of measured.logos) {
       const lums: number[] = []
+      const sum: [number, number, number] = [0, 0, 0]
       for (let y = Math.max(0, Math.floor(logo.t)); y < Math.min(plate.height, Math.ceil(logo.b)); y += 2)
         for (let x = Math.max(0, Math.floor(logo.l)); x < Math.min(plate.width, Math.ceil(logo.r)); x += 2) {
           const i = (y * plate.width + x) * 3
-          lums.push(luminance(plate.data[i] ?? 0, plate.data[i + 1] ?? 0, plate.data[i + 2] ?? 0))
+          const rgb = [plate.data[i] ?? 0, plate.data[i + 1] ?? 0, plate.data[i + 2] ?? 0] as const
+          sum[0] += rgb[0]
+          sum[1] += rgb[1]
+          sum[2] += rgb[2]
+          lums.push(luminance(...rgb))
         }
       if (lums.length < 12) continue
       const mean = lums.reduce((a, b) => a + b, 0) / lums.length
@@ -541,9 +755,76 @@ export function analyzeDesign(
         findings.push(
           `Logo: the logo sits on a busy part of the photo (x ${Math.round(logo.l)}, y ${Math.round(logo.t)}); its fine lettering gets lost. Put it on a calm, light area, a white strip or a solid field.`,
         )
+      else {
+        const [r, g, b] = sum.map((c) => c / lums.length) as [number, number, number]
+        const saturated = (Math.max(r, g, b) - Math.min(r, g, b)) / 255 > LOGO_CHROMA
+        if (saturated || luminance(r, g, b) < LOGO_LIGHT)
+          findings.push(
+            `Logo ground: the logo stands on ${saturated ? 'a saturated colour' : 'a dark area'} (${hex([r, g, b, 1])}); its coloured leaves and claim line vanish there. Put it on white or a very light neutral ground: a white closing band or a white corner field that touches the frame edges.`,
+          )
+      }
     }
 
-  /* 10. leftover space */
+  /* 10. one ground shape builds a design (shapeKit.ts § 4a) */
+  const shapes = (context?.devices ?? []).filter((d) => (GROUND_DEVICES as readonly string[]).includes(d)).map(label)
+  const rounds = (measured.rounds ?? []).filter(
+    (r) => !r.logo && Math.min(r.box.r - r.box.l, r.box.b - r.box.t) >= GROUND_ROUND,
+  )
+  if (rounds.some((r) => r.kind === 'arch') && !shapes.includes(label('arch'))) shapes.push(label('arch'))
+  /* a round photo with its offset accent circle is one field */
+  const fields: Box[] = []
+  for (const round of rounds)
+    if (round.kind === 'circle' && !fields.some((f) => sameArea(f, round.box))) fields.push(round.box)
+  const count = shapes.length + fields.length
+  if (fields.length) shapes.push(`${fields.length} round field${fields.length === 1 ? '' : 's'}`)
+  if (count > 1)
+    findings.push(
+      `Ground shapes: ${shapes.join(' + ')}. One ground shape builds a design (shape kit § 4a): keep the one that carries the layout and drop or replace the others. A round stamp and the logo's white field do not count.`,
+    )
+
+  /* 11. the drafts of one request differ in their devices (shapeKit.ts § 4a) */
+  if (context)
+    for (const other of context.earlier) {
+      if (context.devices.includes('wave') && other.devices.includes('wave')) {
+        findings.push(
+          `Variety: the wave edge already builds ${quote(other.name)}; it belongs to at most one draft of a request. Let photo and field meet at a straight hard edge here, or take a ground shape from the occasion line (shape kit § 4a).`,
+        )
+        break
+      }
+      /* marks alone prove nothing: CSS-built shapes (quarter circle, halo, stamp) leave no signature */
+      if (
+        context.devices.some((d) => (GROUND_DEVICES as readonly string[]).includes(d)) &&
+        context.devices.length === other.devices.length &&
+        context.devices.every((d) => other.devices.includes(d))
+      ) {
+        const names = Object.keys(DEVICE_LABELS)
+          .filter((d) => context.devices.includes(d))
+          .map(label)
+        findings.push(
+          `Variety: this draft uses the same devices as ${quote(other.name)} (${names.join(', ')}). Drafts of one request differ in ground shape and marks: give this one another pick from its occasion line (shape kit § 4a).`,
+        )
+        break
+      }
+    }
+
+  /* 12. every fact stands once (layoutCraft.ts § 8) */
+  const said = new Map<string, TextLine>()
+  repetition: for (const line of lines) {
+    if (KI_NOTE.test(line.text) || /^Packshot\b/.test(line.text)) continue
+    for (const phrase of phrasesOf(line.text)) {
+      const first = said.get(phrase.key)
+      if (!first) said.set(phrase.key, line)
+      else if (!first.related.includes(line.block)) {
+        const shown = phrasesOf(first.text).find((p) => p.key === phrase.key)?.shown ?? phrase.shown
+        findings.push(
+          `Repetition: "${shown}" stands in two text groups (${quote(first.text)} and ${quote(line.text)}). Say each fact once: cut one, or let the brush line, stamp or note add something new.`,
+        )
+        break repetition
+      }
+    }
+  }
+
+  /* 13. leftover space */
   const empty = emptyBand(
     { ...bare, height: h },
     inks.flatMap((ink) => (ink ? [ink.box] : [])),
@@ -583,8 +864,20 @@ export function openFindingsNudge(open: ReadonlyMap<string, string>): string | u
   return `The design check still reports measured findings on ${frames}. Fix them now and take a new screenshot of each; a finding stays only if it is clearly wrong for this design, and then say why in your summary.`
 }
 
+/** The drafts a run created before this one in the same size: a post and its story version are not two drafts
+    of one format, and a frame the run only edited is no draft of this request. */
+export function earlierDrafts<T extends Pick<Frame, 'id' | 'width' | 'height'>>(frame: T, created: readonly T[]): T[] {
+  const at = created.findIndex((draft) => draft.id === frame.id)
+  if (at < 0) return []
+  return created.slice(0, at).filter((draft) => draft.width === frame.width && draft.height === frame.height)
+}
+
 /** Text block for screenshot results; undefined when the check cannot run (never fails the tool). */
-export async function designCheckText(frame: Frame): Promise<string | undefined> {
+export async function designCheckText(
+  frame: Frame,
+  /** drafts made before this one in the same run: the check compares their devices (resident only) */
+  earlier: readonly Pick<Frame, 'name' | 'html'>[] = [],
+): Promise<string | undefined> {
   if (!frame.html?.trim()) return undefined
   try {
     const loaded = await loadFramePage(frame)
@@ -607,7 +900,10 @@ export async function designCheckText(frame: Frame): Promise<string | undefined>
         )
         plate = await capture(page, frame)
       }
-      const findings = analyzeDesign(frame, measured, mask, bare, plate)
+      const findings = analyzeDesign(frame, measured, mask, bare, plate, {
+        devices: devicesOf(frame.html),
+        earlier: earlier.map((draft) => ({ name: draft.name, devices: devicesOf(draft.html ?? '') })),
+      })
       console.log(
         `[design-check] frame=${frame.id} findings=${findings.length}${findings.length ? ` kinds=${[...new Set(findings.map((f) => f.split(':')[0]))].join(',')}` : ''}`,
       )

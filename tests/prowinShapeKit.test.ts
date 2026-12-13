@@ -5,7 +5,10 @@ import {
   BRUSH_SWASH_PATH,
   BUBBLE_PATH,
   CHECK_PATH,
+  DEVICE_LABELS,
+  devicesOf,
   DROP_PATH,
+  GROUND_DEVICES,
   LEAF_PATH,
   PORTRAIT_RING_PATH,
   PROWIN_SHAPES,
@@ -85,5 +88,69 @@ describe('proWIN shape kit', () => {
     expect(PROWIN_LAYOUT_CRAFT).toMatch(/never create\s+test, scratch or helper frames/)
     expect(PROWIN_LAYOUT_CRAFT).toMatch(/hand-drawn ticks of § 4a/)
     expect(PROWIN_LAYOUT_CRAFT).not.toMatch(/no shadow, no rounded corners/)
+  })
+
+  it('names the kit devices a frame uses, in kit order', () => {
+    expect(devicesOf(`<body>${SHAPE_SNIPPETS.swash}${SHAPE_SNIPPETS.wave}</body>`)).toEqual(['wave', 'swash'])
+    expect(devicesOf(SHAPE_SNIPPETS.waveVertical)).toEqual(['wave'])
+    expect(devicesOf('<body><h1>Komm in mein TEAM!</h1></body>')).toEqual([])
+    const expected: Record<keyof typeof SHAPE_SNIPPETS, string[]> = {
+      swash: ['swash'],
+      puzzle: ['puzzle'],
+      arrow: ['arrow'],
+      silhouette: ['silhouette'],
+      wave: ['wave'],
+      waveVertical: ['wave'],
+      arch: ['arch'],
+      blob: ['blob'],
+      quarter: [],
+      ring: ['ring'],
+      underline: ['underline'],
+      ticks: ['ticks'],
+      sparks: ['sparks'],
+      bubble: ['bubble'],
+      taped: ['taped'],
+      tag: ['tag'],
+      note: ['note'],
+      halo: [],
+      foam: ['foam'],
+      citrus: ['citrus'],
+      portrait: ['portrait'],
+    }
+    for (const [name, html] of Object.entries(SHAPE_SNIPPETS))
+      expect(devicesOf(html), name).toEqual(expected[name as keyof typeof SHAPE_SNIPPETS])
+    /* a recoloured, resized copy is still the same device */
+    expect(devicesOf(SHAPE_SNIPPETS.wave.replace('#f7d03f', '#15679d').replace('top:571px', 'top:400px'))).toEqual([
+      'wave',
+    ])
+    expect(GROUND_DEVICES.map((device) => DEVICE_LABELS[device])).toEqual([
+      'wave edge',
+      'arch',
+      'organic photo shape',
+      'puzzle piece',
+    ])
+  })
+
+  it('ties the devices to the occasion and rations the wave edge', () => {
+    for (const occasion of [
+      'Recruiting, team',
+      'Invitation, party',
+      'Offer, deadline',
+      'Product, symbiontische Reinigung',
+      'Product, new wellness',
+      'Introduction',
+    ])
+      expect(PROWIN_SHAPES).toContain(`- ${occasion}`)
+    expect(PROWIN_SHAPES).toMatch(/Offer, deadline[^\n]*swing tag/)
+    expect(PROWIN_SHAPES).toMatch(/Invitation, party[^\n]*taped photo/)
+    expect(PROWIN_SHAPES).toMatch(/wave edge builds at most one draft of a request/)
+  })
+
+  it('names the marker hand, the logo ground and the copy rules', () => {
+    expect(PROWIN_LAYOUT_CRAFT).toMatch(/--prowin-font-hand\\?`\s*\('Kalam'/)
+    expect(PROWIN_LAYOUT_CRAFT).toMatch(/never use[^.]*'Permanent Marker'/)
+    expect(PROWIN_LAYOUT_CRAFT).toMatch(/only on white or a very light, neutral ground/)
+    expect(PROWIN_LAYOUT_CRAFT).toMatch(/Every fact stands once/)
+    expect(PROWIN_LAYOUT_CRAFT).toMatch(/never larger/)
   })
 })

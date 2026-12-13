@@ -24,7 +24,7 @@ import * as imageGen from './imageGen.ts'
 import { requestImageForAgent } from './prowin/imageRequestTool.ts'
 import { waitForImageRequestsIn } from './prowin/imageRequests.ts'
 import { PROWIN_DESIGN_QUALITY, PROWIN_LAYOUT_CRAFT } from './prowin/layoutCraft.ts'
-import { designCheckOpen, designCheckText, openFindingsNudge } from './prowin/designCheck.ts'
+import { designCheckOpen, designCheckText, earlierDrafts, openFindingsNudge } from './prowin/designCheck.ts'
 import * as agentImages from './prowin/agentImages.ts'
 import * as backgrounds from './backgrounds.ts'
 import { DESIGN_BRIEF, SAFE_ZONE_GUIDE, TEMPLATE_GUIDE } from './guide.ts'
@@ -166,6 +166,8 @@ interface FeedbackItem {
 
 export interface RunState {
   mutatedFrames: Set<string>
+  /** frames this run created, in order: the drafts the design check compares with each other */
+  createdFrames?: Set<string>
   verifiedFrames: Set<string>
   /** frames whose latest design check reported findings (id → name) */
   openFindings?: Map<string, string>
@@ -607,6 +609,7 @@ async function runAgent(canvasId: string, agentName: string, stalled: Set<string
     const messages: Anthropic.MessageParam[] = [{ role: 'user', content: kickoff }]
     const runState: RunState = {
       mutatedFrames: new Set(),
+      createdFrames: new Set(),
       verifiedFrames: new Set(),
       openFindings: new Map(),
       rewriteDrafts: new Map(),
@@ -1297,6 +1300,7 @@ export async function execTool(
         )
         if (!f) return fail('canvas not found')
         runState.mutatedFrames.add(f.id)
+        runState.createdFrames?.add(f.id)
         runState.verifiedFrames.delete(f.id)
         return ok(
           `created frame ${f.id} ("${f.name}", ${Math.round(f.width)}x${Math.round(f.height)}${f.preset ? `, preset=${f.preset}` : ''}, ${describeSafeZone(f)}) — it is revealing to viewers now`,
@@ -1691,7 +1695,12 @@ export async function execTool(
           ? await frameImageBlocks({ ...f, html: runState.redaction.redact(f.html ?? '') })
           : `Screenshot skipped: the selected model cannot view images. Frame "${redactPii(f.name)}" is ${f.width}×${f.height}px. Verify your work with get_frame_html and inspect_frame instead.`
         if (runState.vision && typeof blocks !== 'string') {
-          const check = await designCheckText({ ...f, html: runState.redaction.redact(f.html ?? '') })
+          /* drafts this run made before this one: the check asks later drafts for other devices */
+          const created = [...(runState.createdFrames ?? [])]
+            .flatMap((id) => store.getFrame(id) ?? [])
+            .filter((draft) => draft.canvasId === canvasId)
+          const earlier = earlierDrafts(f, created).map((draft) => ({ name: redactPii(draft.name), html: draft.html }))
+          const check = await designCheckText({ ...f, html: runState.redaction.redact(f.html ?? '') }, earlier)
           if (check) blocks.push({ type: 'text', text: check })
           if (designCheckOpen(check)) runState.openFindings?.set(f.id, redactPii(f.name))
           else runState.openFindings?.delete(f.id)

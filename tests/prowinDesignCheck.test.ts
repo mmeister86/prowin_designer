@@ -2,10 +2,13 @@ import { describe, expect, it } from 'vitest'
 import {
   analyzeDesign,
   designCheckOpen,
+  earlierDrafts,
   formatFindings,
   openFindingsNudge,
   type Box,
+  type DraftContext,
   type Pixels,
+  type Round,
   type TextLine,
 } from '../server/prowin/designCheck.ts'
 
@@ -60,6 +63,51 @@ function text(
   }
 }
 
+/** A rotated run: its glyphs fill a slanted band; `rects` is the band's axis-aligned hull, as the browser reports it. */
+function slanted(
+  full: Pixels,
+  band: { cx: number; cy: number; w: number; h: number; angle: number },
+  over: Partial<TextLine> = {},
+): TextLine {
+  const rad = (band.angle * Math.PI) / 180
+  const cos = Math.cos(rad)
+  const sin = Math.sin(rad)
+  const hull: Box = { l: Infinity, t: Infinity, r: -Infinity, b: -Infinity }
+  for (const [u, v] of [
+    [-band.w / 2, -band.h / 2],
+    [band.w / 2, -band.h / 2],
+    [band.w / 2, band.h / 2],
+    [-band.w / 2, band.h / 2],
+  ] as const) {
+    const x = band.cx + u * cos - v * sin
+    const y = band.cy + u * sin + v * cos
+    hull.l = Math.min(hull.l, x)
+    hull.r = Math.max(hull.r, x)
+    hull.t = Math.min(hull.t, y)
+    hull.b = Math.max(hull.b, y)
+  }
+  for (let y = Math.floor(hull.t); y < Math.ceil(hull.b); y++)
+    for (let x = Math.floor(hull.l); x < Math.ceil(hull.r); x++) {
+      const u = (x - band.cx) * cos + (y - band.cy) * sin
+      const v = -(x - band.cx) * sin + (y - band.cy) * cos
+      if (Math.abs(u) <= band.w / 2 && Math.abs(v) <= band.h / 2) full.data.set(MAGENTA, (y * full.width + x) * 3)
+    }
+  const block = Math.floor(Math.random() * 1e6)
+  return {
+    text: 'Schreib mir eine DM!',
+    family: 'Kalam',
+    weight: 700,
+    size: band.h,
+    rgba: [...INK, 1],
+    block,
+    related: [block],
+    rects: [hull],
+    rotated: true,
+    angle: band.angle,
+    ...over,
+  }
+}
+
 const POST = { preset: 'ig-post' as const, width: 1080, height: 1080 }
 const WHITE: RGB = [255, 255, 255]
 const INK: RGB = [35, 31, 32]
@@ -79,11 +127,18 @@ function check(
     packshots = [] as Box[],
     logoNames = [] as string[],
     plate = undefined as Pixels | undefined,
+    rounds = [] as Round[],
+    context = undefined as DraftContext | undefined,
   } = {},
 ) {
-  return analyzeDesign(frame as typeof POST, { lines, images, logos, packshots, logoNames }, full, bare, plate).filter(
-    (f) => sizes || !f.startsWith('Type size'),
-  )
+  return analyzeDesign(
+    frame as typeof POST,
+    { lines, images, logos, packshots, logoNames, rounds },
+    full,
+    bare,
+    plate,
+    context,
+  ).filter((f) => sizes || !f.startsWith('Type size'))
 }
 
 describe('proWIN design check', () => {
@@ -317,6 +372,161 @@ describe('proWIN design check', () => {
     const lines = [text(full, { l: 80, t: 940, r: 700, b: 1040 }, INK)]
     const findings = check({ preset: 'ig-story', width: 1080, height: 1920 }, lines, full, bare)
     expect(findings).toEqual([expect.stringMatching(/^Empty stretch: y 1040–1920 px \(46 % of the height\)/)])
+  })
+
+  it('accepts any weight of a one-weight family and names the retired marker', () => {
+    const bare = scene(1080, 1080)
+    const full = copy(bare)
+    const lines = [
+      text(full, { l: 80, t: 100, r: 700, b: 160 }, INK, { family: 'Kalam', weight: 400 }),
+      text(full, { l: 80, t: 300, r: 700, b: 360 }, INK, { family: 'LT Kai', weight: 700 }),
+    ]
+    expect(check(POST, lines, full, bare)).toEqual([])
+    const retired = [text(full, { l: 80, t: 500, r: 700, b: 560 }, INK, { family: 'Permanent Marker', weight: 400 })]
+    expect(check(POST, retired, full, bare)).toEqual([
+      expect.stringMatching(/^Font: Permanent Marker is retired.*var\(--prowin-font-hand\)/),
+    ])
+  })
+
+  it('judges a rotated ribbon by its slanted band, not by its hull', () => {
+    const bare = scene(1080, 1080)
+    const headline = (px: Pixels) => text(px, { l: 100, t: 300, r: 500, b: 420 }, INK, { text: 'Headline' })
+    /* the hull reaches up to y 392 beside the headline, the band itself stays below it */
+    const clear = copy(bare)
+    expect(
+      check(POST, [headline(clear), slanted(clear, { cx: 540, cy: 450, w: 800, h: 60, angle: -4 })], clear, bare),
+    ).toEqual([])
+    const into = copy(bare)
+    expect(
+      check(POST, [headline(into), slanted(into, { cx: 540, cy: 420, w: 800, h: 60, angle: -4 })], into, bare),
+    ).toEqual([expect.stringMatching(/^Collision: "Headline" runs into "Schreib mir eine DM!"/)])
+  })
+
+  it('wants the logo on white or a very light neutral ground', () => {
+    const bare = scene(1080, 1080)
+    const full = copy(bare)
+    const lines = [text(full, { l: 80, t: 100, r: 700, b: 220 }, INK)]
+    const logo = { l: 780, t: 940, r: 1000, b: 1000 }
+    const on = (fill: RGB) => {
+      const plate = copy(bare)
+      paint(plate, { l: 700, t: 900, r: 1080, b: 1080 }, fill)
+      return check(POST, lines, full, bare, { logos: [logo], plate })
+    }
+    expect(on(YELLOW)).toEqual([
+      expect.stringMatching(/^Logo ground: the logo stands on a saturated colour \(#f7d03f\)/),
+    ])
+    expect(on([21, 103, 157])).toEqual([expect.stringMatching(/^Logo ground: the logo stands on a saturated colour/)])
+    expect(on([96, 84, 72])).toEqual([
+      expect.stringMatching(/^Logo ground: the logo stands on a dark area \(#605448\)/),
+    ])
+    expect(on(WHITE)).toEqual([])
+    expect(on([238, 242, 245])).toEqual([])
+    expect(on([240, 228, 205])).toEqual([])
+  })
+
+  it('caps the KI note at the size of the type table', () => {
+    const bare = scene(1080, 1080)
+    const full = copy(bare)
+    const lines = [
+      text(full, { l: 80, t: 300, r: 800, b: 420 }, INK, { size: 120 }),
+      text(full, { l: 80, t: 960, r: 500, b: 990 }, INK, { text: 'Mit Unterstützung von KI erstellt', weight: 400 }),
+    ]
+    expect(check(POST, lines, full, bare, { sizes: true })).toEqual([
+      expect.stringMatching(/^Type size: the KI note is 30 px; on a post it is at most 22 px/),
+    ])
+  })
+
+  it('allows one ground shape per design', () => {
+    const bare = scene(1080, 1080)
+    const full = copy(bare)
+    const lines = [text(full, { l: 80, t: 100, r: 700, b: 220 }, INK)]
+    const circle = (l: number, t: number, size: number, logo = false): Round => ({
+      box: { l, t, r: l + size, b: t + size },
+      kind: 'circle',
+      logo,
+    })
+    const wave: DraftContext = { devices: ['wave', 'swash'], earlier: [] }
+    expect(check(POST, lines, full, bare, { context: wave })).toEqual([])
+    expect(check(POST, lines, full, bare, { context: wave, rounds: [circle(620, 180, 460)] })).toEqual([
+      expect.stringMatching(/^Ground shapes: wave edge \+ 1 round field\. One ground shape builds a design/),
+    ])
+    /* the logo's white corner field and a photo with its offset accent circle are no second shape */
+    expect(check(POST, lines, full, bare, { context: wave, rounds: [circle(700, 700, 760, true)] })).toEqual([])
+    expect(check(POST, lines, full, bare, { rounds: [circle(500, 300, 500), circle(530, 330, 500)] })).toEqual([])
+    expect(check(POST, lines, full, bare, { rounds: [circle(500, 80, 440), circle(-400, 600, 900)] })).toEqual([
+      expect.stringMatching(/^Ground shapes: 2 round fields/),
+    ])
+    expect(
+      check(POST, lines, full, bare, {
+        context: { devices: ['puzzle'], earlier: [] },
+        rounds: [{ box: { l: 72, t: 96, r: 532, b: 976 }, kind: 'arch', logo: false }],
+      }),
+    ).toEqual([expect.stringMatching(/^Ground shapes: puzzle piece \+ arch/)])
+  })
+
+  it('asks the drafts of one request for different devices', () => {
+    const bare = scene(1080, 1080)
+    const full = copy(bare)
+    const lines = [text(full, { l: 80, t: 100, r: 700, b: 220 }, INK)]
+    const variety = (devices: string[], earlier: DraftContext['earlier']) =>
+      check(POST, lines, full, bare, { context: { devices, earlier } })
+    expect(variety(['wave', 'ticks'], [{ name: 'Entwurf A', devices: ['wave', 'swash'] }])).toEqual([
+      expect.stringMatching(/^Variety: the wave edge already builds "Entwurf A"; it belongs to at most one draft/),
+    ])
+    expect(variety(['swash', 'blob'], [{ name: 'Entwurf A', devices: ['blob', 'swash'] }])).toEqual([
+      expect.stringMatching(
+        /^Variety: this draft uses the same devices as "Entwurf A" \(organic photo shape, brush swash\)/,
+      ),
+    ])
+    expect(variety(['blob', 'ring'], [{ name: 'Entwurf A', devices: ['wave', 'swash'] }])).toEqual([])
+    /* marks alone say nothing: a quarter circle or a halo is plain CSS and has no signature */
+    expect(variety(['swash'], [{ name: 'Entwurf A', devices: ['swash'] }])).toEqual([])
+    expect(variety([], [{ name: 'Entwurf A', devices: [] }])).toEqual([])
+  })
+
+  it('reports a fact that stands in two text groups', () => {
+    const bare = scene(1080, 1080)
+    const full = copy(bare)
+    const brush = text(full, { l: 80, t: 300, r: 700, b: 380 }, INK, { text: 'kleine Überraschung!' })
+    const body = text(full, { l: 80, t: 600, r: 900, b: 640 }, INK, {
+      text: 'Bei jeder Bestellung gibt es eine kleine Überraschung dazu.',
+      weight: 400,
+    })
+    expect(check(POST, [brush, body], full, bare)).toEqual([
+      expect.stringMatching(/^Repetition: "kleine Überraschung" stands in two text groups/),
+    ])
+    const stamp = text(full, { l: 80, t: 700, r: 300, b: 740 }, INK, { text: '19 UHR' })
+    const line = text(full, { l: 400, t: 700, r: 900, b: 740 }, INK, { text: 'Fr, 20. März · 19 Uhr' })
+    expect(check(POST, [stamp, line], full, bare)).toEqual([expect.stringMatching(/^Repetition: "19 UHR"/)])
+    /* parallel benefit lines, the brand name and words on either side of a separator are no repetition */
+    const lineAt = (t: number, words: string) => text(full, { l: 80, t, r: 900, b: t + 40 }, INK, { text: words })
+    expect(
+      check(POST, [lineAt(100, 'Mehr Zeit für deine Familie'), lineAt(160, 'Mehr Geld für deine Wünsche')], full, bare),
+    ).toEqual([])
+    expect(
+      check(POST, [lineAt(100, 'Werde proWIN Beraterin'), lineAt(160, 'Sandra, deine proWIN Beraterin')], full, bare),
+    ).toEqual([])
+    expect(
+      check(POST, [lineAt(100, 'Fr, 20. März · 19 Uhr'), lineAt(160, 'Sa, 21. März · 15 Uhr')], full, bare),
+    ).toEqual([])
+    /* short function words, the packshot label and runs of one block are no repetition */
+    const a = text(full, { l: 80, t: 800, r: 500, b: 840 }, INK, { text: 'Komm zu mir nach Hause' })
+    const b = text(full, { l: 80, t: 880, r: 500, b: 920 }, INK, { text: 'Bei mir zu Hause in Saarbrücken' })
+    expect(check(POST, [a, b], full, bare)).toEqual([])
+    const label = text(full, { l: 700, t: 300, r: 1000, b: 340 }, INK, { text: 'Packshot Orange & Ingwer' })
+    const sub = text(full, { l: 80, t: 500, r: 600, b: 540 }, INK, { text: 'Orange & Ingwer Duschgel' })
+    expect(check(POST, [label, sub], full, bare)).toEqual([])
+    const same = text(full, { l: 80, t: 960, r: 600, b: 1000 }, INK, { text: 'kleine Überraschung' }, brush.block)
+    expect(check(POST, [brush, same], full, bare)).toEqual([])
+  })
+
+  it('compares a draft only with same-sized drafts created before it in the run', () => {
+    const draft = (id: string, width = 1080, height = 1080) => ({ id, width, height })
+    const created = [draft('a'), draft('story', 1080, 1920), draft('b'), draft('c')]
+    expect(earlierDrafts(draft('c'), created).map((f) => f.id)).toEqual(['a', 'b'])
+    expect(earlierDrafts(draft('a'), created)).toEqual([])
+    /* a frame the run only edited is no draft of this request */
+    expect(earlierDrafts(draft('old'), created)).toEqual([])
   })
 
   it('tells open from clean checks and reminds once about open frames', () => {
