@@ -43,6 +43,15 @@ export interface AgentKeyInfo {
   lastUsedAt: number | null
 }
 
+/** An MCP client this person authorized over OAuth (Claude Code, Cursor…)
+ *  that still holds a live token. */
+export interface McpConnectionInfo {
+  clientId: string
+  name: string
+  connectedAt: number
+  lastUsedAt: number
+}
+
 /** The Doop Agent's free-task meter for the signed-in user. */
 export interface Allowance {
   used: number
@@ -215,6 +224,9 @@ export const api = {
   createAgentKey: (name: string) =>
     req<AgentKeyInfo & { secret: string }>('/api/agent-keys', { method: 'POST', body: JSON.stringify({ name }) }),
   deleteAgentKey: (keyId: string) => req(`/api/agent-keys/${keyId}`, { method: 'DELETE' }),
+  listMcpConnections: () => req<McpConnectionInfo[]>('/api/mcp-connections'),
+  disconnectMcpClient: (clientId: string) =>
+    req(`/api/mcp-connections/${encodeURIComponent(clientId)}`, { method: 'DELETE' }),
   guidelineHistory: (canvasId: string, name: string) =>
     req<{ markdown: string; savedAt: number; savedBy: string }[]>(
       `/api/canvases/${canvasId}/guidelines/${encodeURIComponent(name)}/history`,

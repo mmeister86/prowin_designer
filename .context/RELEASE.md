@@ -64,6 +64,10 @@ still awaiting approval, and only the requester can approve. `tests/mcpConsent.t
 MCP refresh tokens live 30 days (`server/mcpTokens.ts`, upstream `f2c23062`; the plugin default is
 seven). The plugin never revokes a used refresh token, so a leaked one stays valid until expiry. A
 daily prune deletes expired token rows but keeps the newest per user and client for `hasOwnAgent`.
+Settings → Agentenschlüssel lists the OAuth-connected agents with a live token
+(`server/mcpConnections.ts`, `ConnectedAgents.tsx`, upstream #719); Trennen deletes that person's
+token rows and consent for the client, so `/mcp` refuses it at once and a reconnect asks again.
+`/mcp` notes the last use at most once a minute per token row.
 
 `tests/claudeExtension.test.ts` extracts the actual archive outside the repository and checks
 tools, resources, OAuth and reconnecting against a fresh Doop server. Before releasing,
