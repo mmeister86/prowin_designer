@@ -131,6 +131,10 @@
   `REQUIRE_EMAIL_VERIFICATION` is in force, `linkVerifiedProviderEmail` (`server/auth.ts`) deletes
   the account's password first, so a stranger who signed up with that address cannot log in once
   the owner links it (upstream #391, `tests/appleSignIn.test.ts`).
+- Auth rate limits are per client IP. Behind a proxy that adds `X-Forwarded-For` hops, set
+  `AUTH_IP_HEADERS` to the one header the edge overwrites (e.g. `x-real-ip`) or
+  `AUTH_TRUSTED_PROXIES` to the proxies' exact addresses (`loadIpAddressConfig` in `server/auth.ts`,
+  upstream #449, `tests/authIpResolution.test.ts`); unset leaves better-auth's default.
 
 ## 6. Build and Dependency Management
 

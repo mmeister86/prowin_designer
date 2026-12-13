@@ -75,6 +75,8 @@ const schema = {
     desc: 'The public origin, e.g. https://doop.app; must be set in production',
   }),
   TRUSTED_ORIGINS: list({ default: [] }),
+  AUTH_IP_HEADERS: list({ default: [] }),
+  AUTH_TRUSTED_PROXIES: list({ default: [] }),
   SIGNUP_EMAIL_DOMAINS: list({ default: [] }),
   ADMIN_EMAILS: list({ default: [] }),
   REQUIRE_EMAIL_VERIFICATION: bool({ default: true }),
