@@ -127,6 +127,10 @@
   signs in with Apple natively against `APPLE_APP_BUNDLE_IDENTIFIER`). Configuration and secrets
   (`BETTER_AUTH_SECRET`, `BETTER_AUTH_URL`, provider client IDs/secrets) come from the
   environment (`.env`, documented in `.env.example`); never committed.
+- When Google or Apple verifies the address of an unverified password account and
+  `REQUIRE_EMAIL_VERIFICATION` is in force, `linkVerifiedProviderEmail` (`server/auth.ts`) deletes
+  the account's password first, so a stranger who signed up with that address cannot log in once
+  the owner links it (upstream #391, `tests/appleSignIn.test.ts`).
 
 ## 6. Build and Dependency Management
 

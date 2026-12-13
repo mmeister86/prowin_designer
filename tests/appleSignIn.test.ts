@@ -22,6 +22,10 @@ let jwksUrl: string
 let native: Server
 let webOnly: Server
 let restricted: Server
+/* SMTP "configured" (nothing listens on the port, so every send fails fast)
+   with REQUIRE_EMAIL_VERIFICATION on: a password account cannot sign in until
+   its address is verified, the production shape */
+let verifying: Server
 
 interface TokenShape {
   audience?: string
@@ -70,13 +74,20 @@ beforeAll(async () => {
   })
   await new Promise<void>((resolve) => keys.listen(port, resolve))
   jwksUrl = `http://localhost:${port}/keys`
-  ;[native, webOnly, restricted] = await Promise.all([
+  ;[native, webOnly, restricted, verifying] = await Promise.all([
     startServer({ APPLE_APP_BUNDLE_IDENTIFIER: BUNDLE_ID, APPLE_JWKS_URL: jwksUrl }),
     startServer({ APPLE_CLIENT_ID: 'design.doop.web', APPLE_CLIENT_SECRET: 'web-secret', APPLE_JWKS_URL: jwksUrl }),
     startServer({
       APPLE_APP_BUNDLE_IDENTIFIER: BUNDLE_ID,
       APPLE_JWKS_URL: jwksUrl,
       SIGNUP_EMAIL_DOMAINS: 'apple.test',
+    }),
+    startServer({
+      APPLE_APP_BUNDLE_IDENTIFIER: BUNDLE_ID,
+      APPLE_JWKS_URL: jwksUrl,
+      SMTP_HOST: '127.0.0.1',
+      SMTP_PORT: '9',
+      REQUIRE_EMAIL_VERIFICATION: 'true',
     }),
   ])
 }, 90_000)
@@ -85,6 +96,7 @@ afterAll(async () => {
   await native?.stop()
   await webOnly?.stop()
   await restricted?.stop()
+  await verifying?.stop()
   keys?.close()
 })
 
@@ -174,6 +186,41 @@ describe('social account linking and signup restrictions', () => {
     expect(res.status).toBeGreaterThanOrEqual(400)
     expect(await (await client.get('/api/auth/get-session')).json()).toBeNull()
     expect((await (await local.get('/api/auth/get-session')).json()).user.emailVerified).toBe(false)
+  })
+
+  it('keeps a password set before linking working when verification was never required', async () => {
+    /* an SMTP-less instance: the password account was always a working login for its owner */
+    const email = 'kept-password@apple.test'
+    await new Client(native).signUp(email, 'Local')
+    const client = new Client(native)
+    const res = await nativeSignIn(client, await appleToken({ email, subject: email, nonce: 'kept' }), 'kept')
+    expect(res.status).toBe(200)
+
+    const password = new Client(native)
+    const signIn = await password.post('/api/auth/sign-in/email', { email, password: 'password12345' })
+    expect(signIn.status).toBe(200)
+  })
+
+  it('drops a password nobody could use yet when Apple, not that password, verifies the address', async () => {
+    /* pre-account takeover: a stranger signs up with the victim's email and a
+       password of their choosing, which verification keeps unusable; the real
+       owner's Apple sign-in then links to that row and must not turn the
+       stranger's password into a working login */
+    const email = 'victim@apple.test'
+    const squatter = new Client(verifying)
+    const signUp = await squatter.post('/api/auth/sign-up/email', { email, password: 'password12345', name: 'Victim' })
+    expect(signUp.status).toBe(200)
+    const blocked = await squatter.post('/api/auth/sign-in/email', { email, password: 'password12345' })
+    expect(blocked.status).not.toBe(200) // unverified, as required
+
+    const owner = new Client(verifying)
+    const res = await nativeSignIn(owner, await appleToken({ email, subject: email, nonce: 'victim' }), 'victim')
+    expect(res.status).toBe(200)
+    expect((await (await owner.get('/api/me')).json()).email).toBe(email)
+
+    const retry = await squatter.post('/api/auth/sign-in/email', { email, password: 'password12345' })
+    expect(retry.status).not.toBe(200)
+    expect((await squatter.get('/api/me')).status).not.toBe(200)
   })
 
   it('rejects a social signup from an unlisted domain without creating an account', async () => {
