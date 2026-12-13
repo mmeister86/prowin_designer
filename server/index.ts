@@ -1601,6 +1601,11 @@ app.use((error: unknown, _req: express.Request, res: express.Response, next: exp
 /* production: serve the built client */
 if (env.isProduction) {
   const dist = path.join(process.cwd(), 'dist')
+  /* only Vite writes dist/assets, and every file it writes there has a content hash in its name:
+     a browser may keep one for good instead of revalidating it on every load. The rest of dist
+     (index.html, favicons, public/ files) keeps express.static's revalidated default.
+     (upstream kgoedecke/doop#871) */
+  app.use('/assets', express.static(path.join(dist, 'assets'), { immutable: true, maxAge: '1y' }))
   app.use(express.static(dist))
   app.get('*', (_req, res) => res.sendFile(path.join(dist, 'index.html')))
 }
