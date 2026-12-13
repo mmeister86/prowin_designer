@@ -44,7 +44,12 @@ White system (Doop UI v2, canvas guideline `doop-ui-system`): neutral greys, no 
   aliases). `--font-mono`: `'Geist Mono', ui-monospace, monospace` - values only (ids, sizes,
   numbers, key caps, code); the mono-uppercase caption voice is retired, captions and field labels
   are `text-caption` / `text-label` in sentence case. `--font-hero`: `'Hanken Grotesk'` Light - the
-  home greeting, and nothing else (loaded in `index.html`). There is no
+  home greeting, and nothing else. The three faces are served from the app's own origin
+  (`src/fonts.css`, the woff2 files of the pinned `@fontsource` packages, split by `unicode-range`,
+  `font-display: swap`), never from Google Fonts (upstream #870); the build preloads Inter's latin
+  file from `index.html` (`src/fontPreload.ts`). `Inter Fallback` / `Geist Mono Fallback` are local
+  faces scaled to the same metrics, so the swap moves nothing. `tests/interfaceFonts.test.ts` checks
+  the declarations against the installed packages and that no page loads Google Fonts. There is no
   serif: Instrument Serif was retired, and page-level headings outside the dashboard (sign-in,
   not-found, the desktop handoff) use `DashTitle` like every other page title.
 - **The scale** is named by role, as `--text-*` tokens in `src/styles.css` (each carries its line
