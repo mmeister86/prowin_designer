@@ -58,6 +58,9 @@ remain a collapsed fallback for older shells and local browser sessions.
 OAuth requests for consent open `/oauth/consent`. The approval screen resolves the client
 from a code bound to the signed-in account; `/api/mcp-consent/:code` handles approval and
 denial through better-auth. This also supports other MCP clients that request consent.
+`server/mcpConsent.ts` (upstream #688) makes the consent page the rule: an authorize for a client
+the person has not approved for every requested scope is sent to it, `/mcp/token` refuses codes
+still awaiting approval, and only the requester can approve. `tests/mcpConsent.test.ts` covers it.
 
 `tests/claudeExtension.test.ts` extracts the actual archive outside the repository and checks
 tools, resources, OAuth and reconnecting against a fresh Doop server. Before releasing,

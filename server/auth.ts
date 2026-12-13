@@ -11,6 +11,7 @@ import * as demo from './demo.ts'
 import { mailerConfigured, sendMail } from './mailer.ts'
 import { acceptInvites } from './workspaces.ts'
 import { purgeUserData } from './accountDeletion.ts'
+import { mcpConsentGuard } from './mcpConsent.ts'
 import { noteAdmin, onboardPersonalBoard } from './prowin/referenceBoards.ts'
 import { createHash } from 'node:crypto'
 import { createRemoteJWKSet, jwtVerify } from 'jose'
@@ -411,6 +412,9 @@ function buildAuth() {
        an expired impersonation session doesn't revert to the admin, it signs
        them out entirely, so the window should be short and re-entered. */
     plugins: [
+      /* ahead of mcp(): its authorize issues a code without the consent page
+         unless the client asks for it (see server/mcpConsent.ts) */
+      mcpConsentGuard(),
       mcp({ loginPage: '/', oidcConfig: { loginPage: '/', consentPage: '/oauth/consent' } }),
       admin({ impersonationSessionDuration: 15 * 60 }),
       /* oneTimeToken: how a Google / Apple sign-in finished in the
