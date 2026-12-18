@@ -6,6 +6,7 @@ import { useAllowance } from '../components/TeamAllowance'
 import { AccountSettings } from '../components/AccountSettings'
 import { AppearanceSettings } from '../components/AppearanceSettings'
 import { AgentKeys } from '../components/AgentKeys'
+import { ConnectedAgents } from '../components/ConnectedAgents'
 import { Webhooks } from '../components/Webhooks'
 import { AccountMenu } from '../components/DashShell'
 import { railLayout } from '../components/AppRail'
@@ -205,7 +206,10 @@ export function Settings() {
               <ImageModelCard />
             </>
           ) : pane === 'keys' ? (
-            <AgentKeys />
+            <>
+              <AgentKeys />
+              <ConnectedAgents />
+            </>
           ) : pane === 'webhooks' ? (
             <Webhooks />
           ) : pane === 'account' ? (

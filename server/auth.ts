@@ -11,6 +11,8 @@ import * as demo from './demo.ts'
 import { mailerConfigured, sendMail } from './mailer.ts'
 import { acceptInvites } from './workspaces.ts'
 import { purgeUserData } from './accountDeletion.ts'
+import { mcpConsentGuard } from './mcpConsent.ts'
+import { MCP_REFRESH_TOKEN_TTL_S } from './mcpTokens.ts'
 import { noteAdmin, onboardPersonalBoard } from './prowin/referenceBoards.ts'
 import { createHash } from 'node:crypto'
 import { createRemoteJWKSet, jwtVerify } from 'jose'
@@ -244,6 +246,23 @@ async function linkVerifiedProviderEmail(profile: {
       .from(authSchema.user)
       .where(and(eq(sql`lower(${authSchema.user.email})`, email), eq(authSchema.user.emailVerified, false)))
     if (existing) {
+      /* The IdP proved the person signing in owns the ADDRESS. It proved
+         nothing about who set the local account's password: with
+         verification required, anyone could have typed this email into the
+         signup form first and parked a password on it, waiting for the real
+         owner's Google / Apple sign-in to flip the flag below and make that
+         password live (a pre-account takeover). That password was never
+         usable by anyone, so dropping it costs a genuine owner nothing: they
+         sign in through the IdP now, and a password reset sets a fresh one.
+         Without required verification every password account is unverified
+         and in use, so there the password is left alone: it was already a
+         working login for whoever set it, and nothing here can tell owner
+         from squatter. (upstream kgoedecke/doop#391) */
+      if (REQUIRE_VERIFICATION) {
+        await db
+          .delete(authSchema.account)
+          .where(and(eq(authSchema.account.userId, existing.id), eq(authSchema.account.providerId, 'credential')))
+      }
       await db.update(authSchema.user).set({ emailVerified: true }).where(eq(authSchema.user.id, existing.id))
     }
   }
@@ -271,9 +290,25 @@ function assertSignupDomainAllowed(email: string): void {
   })
 }
 
+/* Which request header holds the client IP, for Better Auth's per-client rate limits.
+   Unset, it reads only a single-hop X-Forwarded-For; behind a proxy that adds hops
+   (Cloudflare in front of Coolify) it finds no IP and every visitor shares one bucket.
+   Lowercased: getIp also takes a plain headers object, whose lookup is case-sensitive.
+   (upstream kgoedecke/doop#449) */
+export function loadIpAddressConfig() {
+  const ipAddressHeaders = env.AUTH_IP_HEADERS.map((h) => h.toLowerCase())
+  const trustedProxies = env.AUTH_TRUSTED_PROXIES
+  if (ipAddressHeaders.length === 0 && trustedProxies.length === 0) return null
+  return {
+    ...(ipAddressHeaders.length > 0 && { ipAddressHeaders }),
+    ...(trustedProxies.length > 0 && { trustedProxies }),
+  }
+}
+
 function buildAuth() {
   const google = loadGoogleConfig()
   const apple = loadAppleConfig()
+  const ipAddressConfig = loadIpAddressConfig()
   /* BETTER_AUTH_SECRET and BETTER_AUTH_URL are required in production; a
      missing one fails at boot in server/env.ts */
   const prod = env.isProduction
@@ -282,6 +317,7 @@ function buildAuth() {
        it, so in dev it must be the web port that proxies /api and /mcp */
     baseURL: env.BETTER_AUTH_URL,
     secret: env.BETTER_AUTH_SECRET,
+    ...(ipAddressConfig && { advanced: { ipAddress: ipAddressConfig } }),
     /* prod: the public origin, plus any extras from env, plus Apple when its
        web flow is on: Apple returns the authorization code by POSTing a form
        from appleid.apple.com to /api/auth/callback/apple, and better-auth's
@@ -411,7 +447,13 @@ function buildAuth() {
        an expired impersonation session doesn't revert to the admin, it signs
        them out entirely, so the window should be short and re-entered. */
     plugins: [
-      mcp({ loginPage: '/', oidcConfig: { loginPage: '/', consentPage: '/oauth/consent' } }),
+      /* ahead of mcp(): its authorize issues a code without the consent page
+         unless the client asks for it (see server/mcpConsent.ts) */
+      mcpConsentGuard(),
+      mcp({
+        loginPage: '/',
+        oidcConfig: { loginPage: '/', consentPage: '/oauth/consent', refreshTokenExpiresIn: MCP_REFRESH_TOKEN_TTL_S },
+      }),
       admin({ impersonationSessionDuration: 15 * 60 }),
       /* oneTimeToken: how a Google / Apple sign-in finished in the
          system browser reaches the desktop app (src/lib/desktopAuth.ts). The

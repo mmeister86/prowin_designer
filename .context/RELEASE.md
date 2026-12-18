@@ -16,6 +16,9 @@ No container release pipeline for the server app. Self-hosting is
 on port 4400 alongside a `postgres:16-alpine` container, and applies DB migrations at boot
 (`server/db/index.ts`). CI (`ci.yml`) validates every push/PR to `main` (typecheck, lint,
 format:check, build, test) but does not build or push a container image.
+In production the server serves `dist/assets` (only content-hashed Vite output) with
+`Cache-Control: public, max-age=31536000, immutable`; `index.html` and public files revalidate
+(upstream #871, `tests/staticAssetCaching.test.ts`).
 The CI build uses `bun run --bun build` to match the `oven/bun` Docker build stage,
 where `node` commands run with Bun. Extension tests also build with both runtimes
 and run the Bun-built archive under Node, including its nested runtime dependencies.
@@ -58,6 +61,16 @@ remain a collapsed fallback for older shells and local browser sessions.
 OAuth requests for consent open `/oauth/consent`. The approval screen resolves the client
 from a code bound to the signed-in account; `/api/mcp-consent/:code` handles approval and
 denial through better-auth. This also supports other MCP clients that request consent.
+`server/mcpConsent.ts` (upstream #688) makes the consent page the rule: an authorize for a client
+the person has not approved for every requested scope is sent to it, `/mcp/token` refuses codes
+still awaiting approval, and only the requester can approve. `tests/mcpConsent.test.ts` covers it.
+MCP refresh tokens live 30 days (`server/mcpTokens.ts`, upstream `f2c23062`; the plugin default is
+seven). The plugin never revokes a used refresh token, so a leaked one stays valid until expiry. A
+daily prune deletes expired token rows but keeps the newest per user and client for `hasOwnAgent`.
+Settings → Agentenschlüssel lists the OAuth-connected agents with a live token
+(`server/mcpConnections.ts`, `ConnectedAgents.tsx`, upstream #719); Trennen deletes that person's
+token rows and consent for the client, so `/mcp` refuses it at once and a reconnect asks again.
+`/mcp` notes the last use at most once a minute per token row.
 
 `tests/claudeExtension.test.ts` extracts the actual archive outside the repository and checks
 tools, resources, OAuth and reconnecting against a fresh Doop server. Before releasing,
